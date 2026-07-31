@@ -3,153 +3,133 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Blender AR Controller</title>
+    <title>Blender AR 极速控制器</title>
     <style>
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             margin: 0; background-color: #111; color: #fff;
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            height: 100vh; text-align: center; overflow: hidden;
+            height: 100vh; text-align: center; user-select: none; overflow: hidden;
         }
-        h2 { margin-bottom: 5px; font-weight: 400; }
-        .input-group { margin: 15px 0; }
+        h2 { margin-bottom: 10px; font-weight: 400; color: #00ffcc; }
+        .input-group { margin: 10px 0; }
         input {
             padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid #444;
-            background: #222; color: #fff; width: 220px; text-align: center;
+            background: #222; color: #fff; width: 160px; text-align: center;
         }
         .btn {
             background-color: #28a745; color: white; border: none;
             padding: 14px 28px; font-size: 18px; font-weight: bold;
-            border-radius: 12px; margin: 8px; cursor: pointer;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3); transition: transform 0.1s;
+            border-radius: 10px; margin: 5px; cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,255,150,0.3);
         }
-        .btn:active { transform: scale(0.95); }
-        .btn-reset { background-color: #007bff; }
-        #status { font-size: 14px; color: #aaa; margin-top: 10px; }
-        #pose-display { font-family: monospace; font-size: 12px; color: #00ffcc; margin-top: 15px; line-height: 1.6; }
+        #touch-zone {
+            width: 85vw; height: 35vh; background: #222; border: 2px dashed #00ffcc;
+            border-radius: 15px; margin-top: 15px; display: flex;
+            align-items: center; justify-content: center; color: #aaa; font-size: 16px;
+        }
+        #status { font-size: 14px; color: #ffc107; margin-top: 10px; }
+        #log { font-family: monospace; font-size: 12px; color: #00ffcc; margin-top: 10px; }
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-    <h2>Blender AR 空间追踪</h2>
-    
+    <h2>Blender 局域网控制器</h2>
+
     <div class="input-group">
-        <input type="text" id="pc-ip" placeholder="电脑IP:端口 (如 192.168.71.58:8000)">
+        电脑 IP: <input type="text" id="pc-ip" placeholder="192.168.71.58">
+        端口: <input type="text" id="pc-port" value="9000" style="width: 60px;">
     </div>
 
-    <button id="start-ar-btn" class="btn">开启 AR 追踪</button>
-    <button id="reset-origin-btn" class="btn btn-reset" style="display:none;">重置为世界原点 (0,0,0)</button>
-    
-    <div id="status">状态: 请输入电脑 IP 并启动</div>
-    <div id="pose-display">等待连接...</div>
+    <button id="start-btn" class="btn">开启陀螺仪追踪</button>
+    <button id="test-btn" class="btn" style="background:#007bff;">点击发包测试</button>
+
+    <div id="touch-zone">在该区域内滑动手指<br>可实时控制 Blender 相机旋转</div>
+
+    <div id="status">状态: 准备就绪</div>
+    <div id="log">数据日志: 等待操作...</div>
 
     <script>
-        let xrSession = null;
-        let xrRefSpace = null;
-        let baseRefSpace = null;
-        let resetRequested = false;
-
         const ipInput = document.getElementById('pc-ip');
-        const startBtn = document.getElementById('start-ar-btn');
-        const resetBtn = document.getElementById('reset-origin-btn');
+        const portInput = document.getElementById('pc-port');
+        const startBtn = document.getElementById('start-btn');
+        const testBtn = document.getElementById('test-btn');
+        const touchZone = document.getElementById('touch-zone');
         const statusDiv = document.getElementById('status');
-        const poseDisplay = document.getElementById('pose-display');
+        const logDiv = document.getElementById('log');
 
-        // 读取保存的 IP
-        ipInput.value = localStorage.getItem('blender_ar_ip') || '';
+        let rotX = 0, rotY = 0;
 
+        ipInput.value = localStorage.getItem('blender_udp_ip') || '192.168.71.58';
+
+        // 1. 手动点击测试按钮
+        testBtn.addEventListener('click', () => {
+            rotY += 0.2;
+            sendPacket(rotX, rotY);
+            logDiv.innerText = "已手动发送数据包到电脑!";
+        });
+
+        // 2. 触控板滑动发包
+        let lastTouchX = 0, lastTouchY = 0;
+        touchZone.addEventListener('touchstart', (e) => {
+            lastTouchX = e.touches[0].clientX;
+            lastTouchY = e.touches[0].clientY;
+        });
+
+        touchZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const deltaX = (e.touches[0].clientX - lastTouchX) * 0.01;
+            const deltaY = (e.touches[0].clientY - lastTouchY) * 0.01;
+            lastTouchX = e.touches[0].clientX;
+            lastTouchY = e.touches[0].clientY;
+
+            rotY += deltaX;
+            rotX += deltaY;
+
+            sendPacket(rotX, rotY);
+            logDiv.innerText = `触控滑动中: X=${rotX.toFixed(2)}, Y=${rotY.toFixed(2)}`;
+        });
+
+        // 3. 陀螺仪绑定
         startBtn.addEventListener('click', async () => {
-            const ip = ipInput.value.trim();
-            if (!ip) {
-                alert("请先输入您电脑的 IP 和端口（例如 192.168.71.58:8000）");
-                return;
-            }
-            localStorage.setItem('blender_ar_ip', ip);
-
-            if ('xr' in navigator && await navigator.xr.isSessionSupported('immersive-ar')) {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 try {
-                    xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'] });
-                    statusDiv.innerText = "状态: AR 空间追踪运行中 (HTTPS)";
-                    startBtn.style.display = 'none';
-                    resetBtn.style.display = 'inline-block';
-
-                    baseRefSpace = await xrSession.requestReferenceSpace('local');
-                    xrRefSpace = baseRefSpace;
-
-                    xrSession.requestAnimationFrame(onXRFrame);
-                } catch (e) {
-                    alert("启动 WebXR 失败: " + e.message);
-                }
-            } else {
-                // 如果是 iOS，申请方向传感器权限
-                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                     const permission = await DeviceOrientationEvent.requestPermission();
                     if (permission === 'granted') {
-                        window.addEventListener('deviceorientation', handleOrientation);
-                        statusDiv.innerText = "状态: 高精度姿态传感器模式 (HTTPS)";
-                        startBtn.style.display = 'none';
-                        resetBtn.style.display = 'inline-block';
-                    } else {
-                        alert("获取陀螺仪权限被拒绝");
+                        window.addEventListener('deviceorientation', handleGyro);
+                        statusDiv.innerText = "状态: 陀螺仪实时发包中";
                     }
-                } else {
-                    window.addEventListener('deviceorientation', handleOrientation);
-                    statusDiv.innerText = "状态: 陀螺仪模式运行中";
-                    startBtn.style.display = 'none';
-                    resetBtn.style.display = 'inline-block';
+                } catch(e) {
+                    window.addEventListener('deviceorientation', handleGyro);
+                    statusDiv.innerText = "状态: 陀螺仪实时发包中";
                 }
+            } else {
+                window.addEventListener('deviceorientation', handleGyro);
+                statusDiv.innerText = "状态: 陀螺仪实时发包中";
             }
         });
 
-        resetBtn.addEventListener('click', () => { resetRequested = true; });
-
-        function onXRFrame(time, frame) {
-            frame.session.requestAnimationFrame(onXRFrame);
-            const pose = frame.getViewerPose(xrRefSpace);
-            if (pose) {
-                const pos = pose.transform.position;
-                const orientation = pose.transform.orientation;
-
-                if (resetRequested && baseRefSpace) {
-                    xrRefSpace = baseRefSpace.getOffsetReferenceSpace(new XRRigidTransform(
-                        { x: pos.x, y: pos.y, z: pos.z },
-                        { x: orientation.x, y: orientation.y, z: orientation.z, w: orientation.w }
-                    ));
-                    resetRequested = false;
-                }
-
-                sendPoseData({
-                    position: [pos.x, pos.y, pos.z],
-                    quaternion: [orientation.x, orientation.y, orientation.z, orientation.w]
-                });
-
-                poseDisplay.innerText = `Pos: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
+        function handleGyro(e) {
+            if (e.beta !== null && e.alpha !== null) {
+                rotX = e.beta * 0.01745;
+                rotY = e.alpha * 0.01745;
+                sendPacket(rotX, rotY);
+                logDiv.innerText = `陀螺仪发包: Beta=${e.beta?.toFixed(1)}°, Alpha=${e.alpha?.toFixed(1)}°`;
             }
         }
 
-        function handleOrientation(event) {
-            const alpha = event.alpha ? THREE.MathUtils.degToRad(event.alpha) : 0;
-            const beta = event.beta ? THREE.MathUtils.degToRad(event.beta) : 0;
-            const gamma = event.gamma ? THREE.MathUtils.degToRad(event.gamma) : 0;
-
-            const euler = new THREE.Euler(beta, alpha, -gamma, 'YXZ');
-            const q = new THREE.Quaternion().setFromEuler(euler);
-
-            sendPoseData({
-                position: [0, 0, 0],
-                quaternion: [q.x, q.y, q.z, q.w]
-            });
-
-            poseDisplay.innerText = `Rot: ${event.beta?.toFixed(1)}, ${event.gamma?.toFixed(1)}, ${event.alpha?.toFixed(1)}`;
-        }
-
-        function sendPoseData(data) {
+        function sendPacket(rx, ry) {
             const ip = ipInput.value.trim();
-            fetch(`http://${ip}/api/pose`, {
+            const port = portInput.value.trim();
+            if (!ip) return;
+            localStorage.setItem('blender_udp_ip', ip);
+
+            // 发送数据包给电脑
+            fetch(`http://${ip}:${port}/api/pose`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
-            }).catch(err => console.error(err));
+                mode: 'no-cors', // 忽略跨域阻断
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify({ rx: rx, ry: ry })
+            }).catch(() => {});
         }
     </script>
 </body>
