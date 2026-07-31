@@ -12,40 +12,43 @@
             height: 100vh; text-align: center; user-select: none; overflow: hidden;
         }
         h2 { margin-bottom: 10px; font-weight: 400; color: #00ffcc; }
-        .input-group { margin: 10px 0; }
+        .input-box {
+            margin: 15px 0; background: #222; padding: 15px; border-radius: 12px; border: 1px solid #444;
+        }
         input {
-            padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid #444;
-            background: #222; color: #fff; width: 160px; text-align: center;
+            padding: 10px; font-size: 18px; border-radius: 8px; border: 1px solid #00ffcc;
+            background: #000; color: #00ffcc; width: 180px; text-align: center; font-weight: bold;
         }
         .btn {
             background-color: #28a745; color: white; border: none;
             padding: 14px 28px; font-size: 18px; font-weight: bold;
-            border-radius: 10px; margin: 5px; cursor: pointer;
+            border-radius: 10px; margin: 8px; cursor: pointer;
             box-shadow: 0 4px 15px rgba(0,255,150,0.3);
         }
         #touch-zone {
-            width: 85vw; height: 35vh; background: #222; border: 2px dashed #00ffcc;
+            width: 85vw; height: 30vh; background: #222; border: 2px dashed #00ffcc;
             border-radius: 15px; margin-top: 15px; display: flex;
             align-items: center; justify-content: center; color: #aaa; font-size: 16px;
         }
         #status { font-size: 14px; color: #ffc107; margin-top: 10px; }
-        #log { font-family: monospace; font-size: 12px; color: #00ffcc; margin-top: 10px; }
+        #log { font-family: monospace; font-size: 13px; color: #00ffcc; margin-top: 10px; }
     </style>
 </head>
 <body>
     <h2>Blender 局域网控制器</h2>
 
-    <div class="input-group">
-        电脑 IP: <input type="text" id="pc-ip" placeholder="192.168.71.58">
-        端口: <input type="text" id="pc-port" value="9000" style="width: 60px;">
+    <div class="input-box">
+        电脑真实 IP: <input type="text" id="pc-ip" placeholder="例如 192.168.1.100">
+        <br><br>
+        端口号: <input type="text" id="pc-port" value="9000" style="width: 70px;">
     </div>
 
     <button id="start-btn" class="btn">开启陀螺仪追踪</button>
-    <button id="test-btn" class="btn" style="background:#007bff;">点击发包测试</button>
+    <button id="test-btn" class="btn" style="background:#007bff;">点击测试发包</button>
 
-    <div id="touch-zone">在该区域内滑动手指<br>可实时控制 Blender 相机旋转</div>
+    <div id="touch-zone">在该区域内滑动手指<br>可控制 Blender 相机旋转</div>
 
-    <div id="status">状态: 准备就绪</div>
+    <div id="status">状态: 请输入电脑真实 IP 并测试</div>
     <div id="log">数据日志: 等待操作...</div>
 
     <script>
@@ -59,13 +62,13 @@
 
         let rotX = 0, rotY = 0;
 
-        ipInput.value = localStorage.getItem('blender_udp_ip') || '192.168.71.58';
+        // 自动读取上次保存的 IP
+        ipInput.value = localStorage.getItem('real_pc_ip') || '';
 
-        // 1. 手动点击测试按钮
+        // 1. 发包测试按钮
         testBtn.addEventListener('click', () => {
             rotY += 0.2;
             sendPacket(rotX, rotY);
-            logDiv.innerText = "已手动发送数据包到电脑!";
         });
 
         // 2. 触控板滑动发包
@@ -86,10 +89,9 @@
             rotX += deltaY;
 
             sendPacket(rotX, rotY);
-            logDiv.innerText = `触控滑动中: X=${rotX.toFixed(2)}, Y=${rotY.toFixed(2)}`;
         });
 
-        // 3. 陀螺仪绑定
+        // 3. 陀螺仪发包
         startBtn.addEventListener('click', async () => {
             if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 try {
@@ -113,23 +115,28 @@
                 rotX = e.beta * 0.01745;
                 rotY = e.alpha * 0.01745;
                 sendPacket(rotX, rotY);
-                logDiv.innerText = `陀螺仪发包: Beta=${e.beta?.toFixed(1)}°, Alpha=${e.alpha?.toFixed(1)}°`;
             }
         }
 
         function sendPacket(rx, ry) {
             const ip = ipInput.value.trim();
             const port = portInput.value.trim();
-            if (!ip) return;
-            localStorage.setItem('blender_udp_ip', ip);
+            if (!ip) {
+                alert("请先输入您电脑通过 ipconfig 查到的真实 IPv4 地址！");
+                return;
+            }
+            localStorage.setItem('real_pc_ip', ip);
 
-            // 发送数据包给电脑
             fetch(`http://${ip}:${port}/api/pose`, {
                 method: 'POST',
-                mode: 'no-cors', // 忽略跨域阻断
+                mode: 'no-cors',
                 headers: { 'Content-Type': 'text/plain' },
                 body: JSON.stringify({ rx: rx, ry: ry })
-            }).catch(() => {});
+            }).then(() => {
+                logDiv.innerText = `数据已成功发出 -> http://${ip}:${port}`;
+            }).catch(err => {
+                logDiv.innerText = "发送失败: " + err.message;
+            });
         }
     </script>
 </body>
