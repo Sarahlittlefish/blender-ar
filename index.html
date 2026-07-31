@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Blender AR Controller</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0; background-color: #111; color: #fff;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; text-align: center; overflow: hidden;
+        }
+        h2 { margin-bottom: 5px; font-weight: 400; }
+        .input-group { margin: 15px 0; }
+        input {
+            padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid #444;
+            background: #222; color: #fff; width: 220px; text-align: center;
+        }
+        .btn {
+            background-color: #28a745; color: white; border: none;
+            padding: 14px 28px; font-size: 18px; font-weight: bold;
+            border-radius: 12px; margin: 8px; cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3); transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn-reset { background-color: #007bff; }
+        #status { font-size: 14px; color: #aaa; margin-top: 10px; }
+        #pose-display { font-family: monospace; font-size: 12px; color: #00ffcc; margin-top: 15px; line-height: 1.6; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <h2>Blender AR 空间追踪</h2>
+    
+    <div class="input-group">
+        <input type="text" id="pc-ip" placeholder="电脑IP:端口 (如 192.168.71.58:8000)">
+    </div>
+
+    <button id="start-ar-btn" class="btn">开启 AR 追踪</button>
+    <button id="reset-origin-btn" class="btn btn-reset" style="display:none;">重置为世界原点 (0,0,0)</button>
+    
+    <div id="status">状态: 请输入电脑 IP 并启动</div>
+    <div id="pose-display">等待连接...</div>
+
+    <script>
+        let xrSession = null;
+        let xrRefSpace = null;
+        let baseRefSpace = null;
+        let resetRequested = false;
+
+        const ipInput = document.getElementById('pc-ip');
+        const startBtn = document.getElementById('start-ar-btn');
+        const resetBtn = document.getElementById('reset-origin-btn');
+        const statusDiv = document.getElementById('status');
+        const poseDisplay = document.getElementById('pose-display');
+
+        // 读取保存的 IP
+        ipInput.value = localStorage.getItem('blender_ar_ip') || '';
+
+        startBtn.addEventListener('click', async () => {
+            const ip = ipInput.value.trim();
+            if (!ip) {
+                alert("请先输入您电脑的 IP 和端口（例如 192.168.71.58:8000）");
+                return;
+            }
+            localStorage.setItem('blender_ar_ip', ip);
+
+            if ('xr' in navigator && await navigator.xr.isSessionSupported('immersive-ar')) {
+                try {
+                    xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'] });
+                    statusDiv.innerText = "状态: AR 空间追踪运行中 (HTTPS)";
+                    startBtn.style.display = 'none';
+                    resetBtn.style.display = 'inline-block';
+
+                    baseRefSpace = await xrSession.requestReferenceSpace('local');
+                    xrRefSpace = baseRefSpace;
+
+                    xrSession.requestAnimationFrame(onXRFrame);
+                } catch (e) {
+                    alert("启动 WebXR 失败: " + e.message);
+                }
+            } else {
+                // 如果是 iOS，申请方向传感器权限
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    const permission = await DeviceOrientationEvent.requestPermission();
+                    if (permission === 'granted') {
+                        window.addEventListener('deviceorientation', handleOrientation);
+                        statusDiv.innerText = "状态: 高精度姿态传感器模式 (HTTPS)";
+                        startBtn.style.display = 'none';
+                        resetBtn.style.display = 'inline-block';
+                    } else {
+                        alert("获取陀螺仪权限被拒绝");
+                    }
+                } else {
+                    window.addEventListener('deviceorientation', handleOrientation);
+                    statusDiv.innerText = "状态: 陀螺仪模式运行中";
+                    startBtn.style.display = 'none';
+                    resetBtn.style.display = 'inline-block';
+                }
+            }
+        });
+
+        resetBtn.addEventListener('click', () => { resetRequested = true; });
+
+        function onXRFrame(time, frame) {
+            frame.session.requestAnimationFrame(onXRFrame);
+            const pose = frame.getViewerPose(xrRefSpace);
+            if (pose) {
+                const pos = pose.transform.position;
+                const orientation = pose.transform.orientation;
+
+                if (resetRequested && baseRefSpace) {
+                    xrRefSpace = baseRefSpace.getOffsetReferenceSpace(new XRRigidTransform(
+                        { x: pos.x, y: pos.y, z: pos.z },
+                        { x: orientation.x, y: orientation.y, z: orientation.z, w: orientation.w }
+                    ));
+                    resetRequested = false;
+                }
+
+                sendPoseData({
+                    position: [pos.x, pos.y, pos.z],
+                    quaternion: [orientation.x, orientation.y, orientation.z, orientation.w]
+                });
+
+                poseDisplay.innerText = `Pos: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
+            }
+        }
+
+        function handleOrientation(event) {
+            const alpha = event.alpha ? THREE.MathUtils.degToRad(event.alpha) : 0;
+            const beta = event.beta ? THREE.MathUtils.degToRad(event.beta) : 0;
+            const gamma = event.gamma ? THREE.MathUtils.degToRad(event.gamma) : 0;
+
+            const euler = new THREE.Euler(beta, alpha, -gamma, 'YXZ');
+            const q = new THREE.Quaternion().setFromEuler(euler);
+
+            sendPoseData({
+                position: [0, 0, 0],
+                quaternion: [q.x, q.y, q.z, q.w]
+            });
+
+            poseDisplay.innerText = `Rot: ${event.beta?.toFixed(1)}, ${event.gamma?.toFixed(1)}, ${event.alpha?.toFixed(1)}`;
+        }
+
+        function sendPoseData(data) {
+            const ip = ipInput.value.trim();
+            fetch(`http://${ip}/api/pose`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            }).catch(err => console.error(err));
+        }
+    </script>
+</body>
+</html>
