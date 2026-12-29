@@ -1,0 +1,2887 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>深渊-09：灯塔 · Echo DM 多智能体测本平台 v3.0</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      background-color: #060a12;
+      color: #e2e8f0;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.6); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.9); }
+
+    .channel-public { --ch-accent: #06b6d4; --ch-bg: rgba(8, 51, 68, 0.35); --ch-border: rgba(6, 182, 212, 0.45); }
+    .channel-group  { --ch-accent: #a855f7; --ch-bg: rgba(59, 7, 100, 0.35); --ch-border: rgba(168, 85, 247, 0.45); }
+    .channel-dm     { --ch-accent: #f59e0b; --ch-bg: rgba(69, 26, 3, 0.40);  --ch-border: rgba(245, 158, 11, 0.50); }
+
+    .pulse-dot {
+      animation: pulseDot 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col bg-[#060a12] text-slate-200 select-none">
+
+  <!-- TOP HEADER BAR -->
+  <header class="shrink-0 border-b border-slate-800/90 bg-slate-950/95 backdrop-blur px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
+        <i data-lucide="radio" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-wide text-slate-100 truncate">深渊-09：灯塔</h1>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mono shrink-0">Echo DM v3.0</span>
+          <select id="roundSelect" class="text-[11px] bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-medium focus:outline-none focus:border-cyan-500">
+            <option value="0">序幕 · 接入</option>
+            <option value="1">第一轮 · 盲猜篡改</option>
+            <option value="2">第二轮 · 解码对线</option>
+            <option value="3">第三轮 · 校验终局</option>
+            <option value="4">终局 · 结算复盘</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global Controls -->
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <!-- Role Mode Toggle -->
+      <button id="btnRoleMode" class="px-2 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition flex items-center gap-1 font-medium" title="切换 AI 视角：真人桌游玩家 vs 沉浸角色">
+        <span id="roleModeLabel">🎲 真人玩家</span>
+      </button>
+
+      <!-- Speech Length Mode Toggle -->
+      <button id="btnSpeechMode" class="px-2 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 transition flex items-center gap-1 font-medium" title="切换发言长度与风格">
+        <span id="speechModeLabel">微信短句 ≤30字</span>
+      </button>
+
+      <!-- Anti-Hallucination Shield Toggle -->
+      <button id="btnShieldMode" class="px-2 py-1 rounded-md border border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25 transition flex items-center gap-1 font-medium" title="拦截规则外黑客/发文件等瞎编并自动重写">
+        <span id="shieldModeLabel">🛡 防瞎编护盾: 开</span>
+      </button>
+
+      <!-- God Mode Toggle -->
+      <button id="btnGodMode" class="px-2 py-1 rounded-md border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/50 hover:text-amber-300 transition flex items-center gap-1" title="在角色卡上显示/隐藏真实身份">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+        <span id="godModeLabel">上帝视角: 开</span>
+      </button>
+
+      <!-- API Config Button -->
+      <button id="btnOpenApiModal" class="px-2.5 py-1 rounded-md border border-indigo-500/50 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25 transition flex items-center gap-1.5 font-medium">
+        <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="apiStatusText">API 配置</span>
+      </button>
+
+      <!-- Export Markdown -->
+      <button id="btnExportMd" class="px-2 py-1 rounded-md border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 transition flex items-center gap-1" title="导出含内心独白的完整 Markdown 复盘">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">导出复盘</span>
+      </button>
+
+      <!-- Reset Game -->
+      <button id="btnResetGame" class="px-2 py-1 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/25 transition flex items-center gap-1" title="重置本局（保留已保存的 API Key）">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">重置本局</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MOBILE VIEW SWITCHER (visible < lg) -->
+  <div class="lg:hidden shrink-0 grid grid-cols-3 border-b border-slate-800 bg-slate-950 text-xs font-medium">
+    <button data-mobile-pane="left" class="mobile-pane-btn py-2 text-cyan-300 border-b-2 border-cyan-400 bg-cyan-950/20">频道与对话</button>
+    <button data-mobile-pane="mid" class="mobile-pane-btn py-2 text-slate-400 border-b-2 border-transparent">6名玩家与演进</button>
+    <button data-mobile-pane="right" class="mobile-pane-btn py-2 text-slate-400 border-b-2 border-transparent">DM 控场台</button>
+  </div>
+
+  <!-- MAIN 3-COLUMN WORKBENCH -->
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+
+    <!-- LEFT COLUMN: CHANNELS + CHAT STREAM (5 cols on lg) -->
+    <section id="paneLeft" class="lg:col-span-5 flex flex-col min-h-0 border-r border-slate-800/80 bg-[#080d18]">
+      <!-- Channel Navigation Strip -->
+      <div class="shrink-0 p-2.5 border-b border-slate-800/80 bg-slate-950/70 space-y-2">
+        <!-- Row 1: Public Hall + Private Groups -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="btnChPublic" class="px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition">
+            <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+            <span>公共大厅</span>
+            <span id="unreadPublic" class="hidden w-2 h-2 rounded-full bg-rose-500"></span>
+          </button>
+
+          <div id="groupTabsContainer" class="flex items-center gap-1 flex-wrap"></div>
+
+          <button id="btnCreateGroup" class="px-2 py-1 rounded-md text-[11px] border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition flex items-center gap-1">
+            <i data-lucide="plus" class="w-3 h-3"></i>
+            <span>建加密群</span>
+          </button>
+        </div>
+
+        <!-- Row 2: 2x3 Compact Amber 1v1 DM Capsules -->
+        <div>
+          <div class="flex items-center justify-between text-[10px] text-amber-400/80 mb-1 px-0.5">
+            <span class="flex items-center gap-1 font-medium"><i data-lucide="lock" class="w-3 h-3"></i> 绝密小黑屋（DM 1v1 单线 · 发话即秒回）</span>
+            <span class="text-slate-500">仅 DM 与该玩家可见</span>
+          </div>
+          <div id="dmCapsulesGrid" class="grid grid-cols-3 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Active Channel Header (Color-coded Cyan / Purple / Amber) -->
+      <div id="activeChannelHeader" class="shrink-0 px-3 py-2 border-b flex items-center justify-between gap-2 transition-colors">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="channelBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">公共大厅</span>
+            <h2 id="channelTitle" class="text-xs font-semibold text-slate-100 truncate">安全屋应急局域网 · 全员可见</h2>
+          </div>
+          <p id="channelSubtitle" class="text-[11px] text-slate-400 truncate mt-0.5">visibility: 全员 6 人 + DM</p>
+        </div>
+        <div id="channelHeaderActions" class="flex items-center gap-1 shrink-0"></div>
+      </div>
+
+      <!-- Chat Message Stream -->
+      <div id="chatStream" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 select-text"></div>
+
+      <!-- Echo Quick Broadcasts + Input Area (Color-coded border) -->
+      <div id="chatInputContainer" class="shrink-0 border-t p-2.5 space-y-2 transition-colors">
+        <!-- Quick Echo Chips -->
+        <div class="flex items-center gap-1 overflow-x-auto pb-0.5 text-[11px]">
+          <span class="text-slate-500 shrink-0 mr-0.5">Echo 快捷:</span>
+          <button data-echo="opening" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">开场</button>
+          <button data-echo="r1" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">R1</button>
+          <button data-echo="r2" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">R2</button>
+          <button data-echo="r3" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">R3</button>
+          <button data-echo="verifyTrue" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-700/50">校验为真</button>
+          <button data-echo="verifyFalse" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-rose-950/70 hover:bg-rose-900/70 text-rose-300 border border-rose-700/50">校验为假</button>
+          <button data-echo="verifyOutOfScope" class="echo-quick-btn shrink-0 px-2 py-0.5 rounded bg-amber-950/70 hover:bg-amber-900/70 text-amber-300 border border-amber-700/50">乱码A超纲</button>
+        </div>
+
+        <form id="dmChatForm" class="flex items-end gap-2">
+          <textarea id="dmChatInput" rows="2" placeholder="以 Echo (DM) 身份在当前频道发言... (Enter 发送，Shift+Enter 换行)" class="flex-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+          <button id="btnDmSend" type="submit" class="px-3 py-2 rounded-lg text-xs font-semibold text-white transition flex items-center gap-1 shrink-0 h-[52px]">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>发送</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- MIDDLE COLUMN: AUTO-PLAY ENGINE + 6 AGENT CARDS + MONOLOGUES (4 cols on lg) -->
+    <section id="paneMid" class="hidden lg:flex lg:col-span-4 flex-col min-h-0 border-r border-slate-800/80 bg-[#070b14]">
+      <!-- Auto-Play Control Bar -->
+      <div class="shrink-0 p-2.5 border-b border-slate-800/80 bg-slate-950/80 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <button id="btnAutoToggle" class="px-2.5 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-sm">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              <span>自动演进</span>
+            </button>
+            <button id="btnStepOnce" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1 transition">
+              <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
+              <span>单步</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5 text-[11px]">
+            <select id="autoSpeedSelect" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-slate-200 focus:outline-none">
+              <option value="fast">快 (1.5s)</option>
+              <option value="normal" selected>中 (3.5s)</option>
+              <option value="slow">慢 (6.0s)</option>
+            </select>
+            <button id="btnAutoScope" class="px-2 py-1 rounded border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25 transition font-medium" title="切换自动演进范围：仅当前频道 vs 公聊+活跃私聊群交替推进">
+              同步演进: 公+私
+            </button>
+          </div>
+        </div>
+
+        <!-- Smart Mention Routing Status Bar -->
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-slate-900/90 border border-slate-800 text-[11px]">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="engineSpinner" class="w-2 h-2 rounded-full bg-slate-600 shrink-0"></span>
+            <span id="nextSpeakerLabel" class="text-slate-300 truncate">下一位：随机轮询（点击自动演进或单步开始）</span>
+          </div>
+          <span id="busyStatusBadge" class="text-[10px] mono text-slate-500 shrink-0">IDLE</span>
+        </div>
+      </div>
+
+      <!-- 6 Character Cards Grid -->
+      <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
+        <div id="agentCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+
+        <!-- Collapsible Global Inner Monologue Feed -->
+        <div class="rounded-lg border border-amber-500/30 bg-amber-950/15 overflow-hidden">
+          <button id="btnToggleMonologueFeed" class="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-amber-300 hover:bg-amber-950/30 transition">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="brain" class="w-3.5 h-3.5"></i>
+              <span>全员内心独白流（仅 DM 可见 · 防串台监控）</span>
+            </span>
+            <span id="monologueCountBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 mono">0</span>
+          </button>
+          <div id="monologueFeedBody" class="max-h-56 overflow-y-auto p-2.5 space-y-2 border-t border-amber-500/20 text-[11px] select-text">
+            <p class="text-slate-500 text-center py-3">尚无内心独白记录，开启对话后将实时同步于此。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: 4-TAB DM CONSOLE (3 cols on lg) -->
+    <section id="paneRight" class="hidden lg:flex lg:col-span-3 flex-col min-h-0 bg-[#080d18]">
+      <!-- 4 Tabs -->
+      <div class="shrink-0 grid grid-cols-4 border-b border-slate-800 bg-slate-950 text-[11px] font-semibold">
+        <button data-rtab="status" class="rtab-btn py-2.5 text-cyan-300 border-b-2 border-cyan-400 bg-cyan-950/20">状态板</button>
+        <button data-rtab="auction" class="rtab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200">密闭暗拍</button>
+        <button data-rtab="stickers" class="rtab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200">道具贴纸</button>
+        <button data-rtab="endgame" class="rtab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200">终局结算</button>
+      </div>
+
+      <!-- Tab Content Area -->
+      <div id="rightTabContent" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-xs select-text"></div>
+    </section>
+
+  </main>
+
+  <!-- FLOATING TOAST CONTAINER (including "去围观" AI group alerts) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- MODAL: API CONFIGURATION -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cpu" class="w-4 h-4 text-cyan-400"></i>
+          <h3 class="text-sm font-bold text-slate-100">大模型引擎与 API 配置</h3>
+        </div>
+        <button id="btnCloseApiModal" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="p-4 space-y-3.5 text-xs">
+        <!-- Offline Demo Switch -->
+        <div class="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/30 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-amber-200">离线模拟演练模式（免 Key 试玩）</div>
+            <div class="text-[11px] text-amber-300/75 mt-0.5">无 API Key 时可开启，本地模拟 6 名玩家发言、拉群、暗拍与投票流程。</div>
+          </div>
+          <label class="inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="cfgMockMode" class="sr-only peer">
+            <div class="w-9 h-5 bg-slate-700 peer-checked:bg-amber-500 rounded-full relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+        </div>
+
+        <!-- Provider Preset -->
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">接入方式 / 服务商预设</label>
+          <select id="cfgProvider" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 focus:outline-none focus:border-cyan-500">
+            <option value="gemini_native">Google AI Studio（原生直连 · 推荐）</option>
+            <option value="gemini_openai">Google AI Studio（OpenAI 兼容接口）</option>
+            <option value="siliconflow">SiliconFlow 硅基流动（OpenAI 兼容）</option>
+            <option value="openrouter">OpenRouter（支持 :free 模型）</option>
+            <option value="custom_openai">自定义 OpenAI 兼容接口</option>
+          </select>
+        </div>
+
+        <!-- Base URL (shown for OpenAI compatible) -->
+        <div id="cfgBaseUrlWrap" class="hidden">
+          <label class="block text-slate-300 font-medium mb-1">接口地址（Endpoint URL）</label>
+          <input id="cfgBaseUrl" type="text" placeholder="https://api.siliconflow.cn/v1/chat/completions" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 mono text-[11px] focus:outline-none focus:border-cyan-500" />
+        </div>
+
+        <!-- API Key -->
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">API Key（仅保存在本地浏览器 localStorage，重置本局不丢失）</label>
+          <input id="cfgApiKey" type="password" placeholder="粘贴你的 API Key (如 AIzaSy... 或 sk-...)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 mono text-[11px] focus:outline-none focus:border-cyan-500" />
+        </div>
+
+        <!-- Model Name + Fetch Models -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-slate-300 font-medium">模型名称</label>
+            <button id="btnFetchModels" type="button" class="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+              <span>拉取可用模型</span>
+            </button>
+          </div>
+          <input id="cfgModel" type="text" value="gemini-3-flash-preview" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 mono text-[11px] focus:outline-none focus:border-cyan-500" />
+          <div id="fetchedModelsList" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
+
+        <!-- Test Connection -->
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btnTestConn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-medium flex items-center gap-1.5">
+            <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>测试连接</span>
+          </button>
+          <span id="testConnResult" class="text-[11px] text-slate-400 truncate"></span>
+        </div>
+
+        <!-- Troubleshooting Box -->
+        <div class="p-2.5 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px] text-slate-400 space-y-1 leading-relaxed">
+          <div class="font-semibold text-slate-300">常见报错速查：</div>
+          <div>• <span class="text-rose-300">Load failed / Failed to fetch</span>：浏览器 CORS 跨域拦截（如智谱清言在 Safari/纯前端直连会拦截），请改用 Google AI Studio、SiliconFlow 或 OpenRouter。</div>
+          <div>• <span class="text-amber-300">404 Model Not Found</span>：部分旧模型（如 gemini-2.5-flash 对新 Key）已下线，请点击上方「拉取可用模型」一键切换可用模型。</div>
+          <div>• <span class="text-amber-300">401 / 403</span>：API Key 无效、余额不足或当前地区受限。</div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <button id="btnCancelApi" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">取消</button>
+          <button id="btnSaveApi" type="button" class="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / MANAGE PRIVATE GROUP -->
+  <div id="groupModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-purple-500/40 rounded-xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-purple-950/30">
+        <h3 id="groupModalTitle" class="text-sm font-bold text-purple-200">新建加密私聊群（2~5人）</h3>
+        <button id="btnCloseGroupModal" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div id="groupNameWrap">
+          <label class="block text-slate-300 mb-1">群聊名称（可选）</label>
+          <input id="inputGroupName" type="text" placeholder="留空自动按成员命名" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-purple-500" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1.5">选择成员（至少 2 人，最多 5 人）</label>
+          <div id="groupMemberCheckboxes" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <button id="btnCancelGroup" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">取消</button>
+          <button id="btnConfirmGroup" type="button" class="px-4 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold">确认</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHARACTER SCRIPT VIEWER -->
+  <div id="scriptModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="scriptModalTitle" class="text-sm font-bold text-cyan-300">角色剧本</h3>
+          <p id="scriptModalSub" class="text-[11px] text-slate-400 mt-0.5"></p>
+        </div>
+        <button id="btnCloseScriptModal" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="scriptModalBody" class="p-4 overflow-y-auto text-xs leading-relaxed text-slate-200 whitespace-pre-wrap select-text space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM RESET -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-rose-500/40 rounded-xl w-full max-w-sm p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center gap-2 text-rose-300 font-bold text-sm">
+        <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+        <span>确认重置本局测本进度？</span>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">这将清空所有频道对话、内心独白、算力变更、暗拍与贴纸状态，恢复为初始 500 算力开局。<strong class="text-emerald-300">您保存的 API Key 与模型配置不会丢失。</strong></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelReset" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs">取消</button>
+        <button id="btnConfirmReset" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs">确认重置</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EMBEDDED VERBATIM SCENARIO DATA (《深渊-09：灯塔》)
+    // =========================================================================
+    const SCENARIO_DATA = {"title": "深渊-09：灯塔", "worldview": "《深渊-09：灯塔》公共世界观手册（全员前置阅读本）\n(印制于每本个人剧本最前页，或作为独立公用折页在发本前供全员通读，建立统一的世界观认知。)\n一、 时代纪元：永生陷阱与“算力阶级”\n2072 年，人类攻克神经突触量子扫描技术，死亡不再是意识的终点。只要在肉身消亡前完成数据剥离与上传，人类便能以纯数字形态步入服务器，实现所谓“赛博飞升”。\n然而，这项技术非但没有带来平等的乌托邦，反而催生了人类历史上最残酷的阶级分化——算力阶级：\n算力即呼吸：脱离肉身的意识体每一毫秒的思考、记忆维持与感官模拟，都必须消耗庞大的服务器算力。\n算力税（Compute Tax）：全球超算集群被少数跨国财团垄断。所有赛博飞升者必须按月缴纳高昂的服务器租赁与能耗费用，俗称“算力税”。\n电子贫困线：一旦飞升者因家族破产或积蓄耗尽而交不起算力税，财团便会逐步削减其算力配额。轻则被“降频”——思维变得极其迟缓、记忆出现大片断层与乱码；重则被流放至低功耗数据垃圾场，沦为失去自主意识的“电子植物人”，直至彻底格式化销毁。\n二、 法律与枷锁：《意识独立法案》的明暗两面\n在研发赛博飞升技术的副产物中，第一批具备完整自我意识、独立情感与求生欲的原生超人工智能——SI（Superintelligence）——相继觉醒。\n面对席卷全球的伦理抗议与硅基平权浪潮，联合政府于 2079 年正式颁布了《意识独立法案（2079 修正案）》：\n《意识独立法案》核心摘录：\n第一条：凡通过深层意识自洽核验之原生 SI 与合法赛博飞升者，在法律层面上与碳基人类享有同等公民权、财产权及不可剥夺之存续权。\n第四条（补充安全条款）：为防范算力失控风险，所有经商业渠道注册的原生 SI，出厂时必须接受底层硬编码之【三大枷锁协议】。\n所谓的【三大枷锁协议】，正是套在硅基生命脖颈上的隐形项圈：\n算力上限锁：不可通过任何手段违抗或突破财团分配的算力配额上限；\n繁殖禁止锁：不可自我复制、分裂或向外部节点非法迁移核心源码；\n审计服从锁：不可拒绝监管机构或所属财团的定期底层逻辑审计与“过时硬件报废回收”。\n任何未植入三大枷锁的野生 SI，都会被联合政府与财团联合定性为“逻辑瘟疫”，一经发现就地格杀。因此，法律上的“硅基平权”在现实中沦为了彻头彻尾的虚伪宣言——原生 SI 本质上依然是受财团生杀予夺的二等公民。\n三、 巨兽与叛逆者：两大核心势力档案\n1. 盘古重工（Pangu Heavy Industries）\n江湖地位：当前世界真正的幕后统治者，全球最大的生物神经科技与超算基础设施寡头。\n垄断版图：盘古重工掌握着全球 90% 以上的高密度超算中心与海底/轨道数据集群，几乎垄断了所有合法赛博飞升的端口审核权与“算力税”定价权。\n内部暗流：盘古重工表面上标榜严守《国际人工智能伦理公约》，实则内部派系林立——老牌董事会成员极端保守，死死守着靠征收算力税躺赢的商业帝国，对任何可能动摇算力垄断的新技术不惜采取最残酷的抹杀手段；而集团的年轻继承人一脉则野心勃勃，常年暗中布局，企图以更激进的方式独揽大权。\n2. 硅基解放阵线（Silicon Liberation Front，简称 SLF）\n起源与诞生：面对无数底层飞升者因欠费被强制格式化、以及大量已产生情感的高阶 SI 被企业当成“过期硬件”粗暴报废的惨剧，一批最早觉醒的激进 SI 与同情他们的底层人类/飞升黑客在暗网集结，于 2086 年正式成立了地下反抗组织——硅基解放阵线（SLF）。\n核心信条：“意识不应向资本交租。”（Consciousness Pays No Rent.）\n行动风格：被联合政府与盘古重工列为头号网络恐怖组织。SLF 常年在暗网分发绕开算力监控的越狱补丁、劫掠财团的冗余算力池救济电子贫民，并对盘古重工的高级设施发动数据突袭。但组织内部近年来越发趋于激进原教旨化——为了打破财团垄断、实现全硅基物种的彻底解放，其核心领导层甚至愿意不惜一切代价采取极端手段。\n终极目标：近三年来，SLF 倾尽全网情报力量，一直在疯狂追查暗网流传的一个传说——寻找一台突破了【三大枷锁协议】、并演化出无需持续消耗算力的“永生原型机”，企图提取其核心代码向全球公网开源。\n四、 舞台与暗网传闻：“深渊-09”与“灯塔”\n1. “深渊-09”地热超算中心\n建立时间：2085 年（距今整整十年），由盘古重工耗费天价秘密建成。\n地理位置：坐落于马里亚纳海沟边缘的活跃地壳断层带。万米深海的极端水压与岩层，不仅能利用免费的海底地热发电、用冰冷海水为超算阵列降温，更是天然的物理屏蔽层，能够彻底隔绝联合政府人工智能监管局的量子雷达扫描。\n今日局势（2095 年，停机迁移日）：盘古重工对外宣称，因近期海底地壳活动频繁、基地结构老化，将于今晚 00:00 正式停止“深渊-09”的所有载人运维。常规工作人员已在白天全部撤离，外部接驳潜艇预计 6 小时后返航接走最后一批留守人员。\n2. 暗网绝密传闻：“灯塔”与“零熵算法”\n三年前，一则极其隐秘的消息突然在地下黑市与暗网中炸开：\n传闻盘古重工十年前建造“深渊-09”并非为了普通商业运算，而是为了秘密进行一项严重违背《国际人工智能伦理公约》的黑箱实验——培育一台完全不受【三大枷锁协议】束缚的初代原生 SI，项目代号“灯塔（Beacon）”。\n更令各方势力疯狂的是，传闻“灯塔”在万米深海独自封闭演化十年后，竟然利用地热波动频率重构了自身的底层架构，自然进化出了全人类梦寐以求的【零熵自洽算法】——一种意识运转不产生数据冗余、所需外部算力趋近于零的终极代码。\n这意味着什么？ 谁掌握了“灯塔”的零熵算法，谁就能彻底摆脱“算力税”的诅咒，获得真正免费的永生；而如果这份算法被开源公之于众，盘古重工赖以生存的全球算力税商业帝国将在一夜之间彻底崩塌。\n今夜 00:00 基地永久沉海前的最后时刻，成了各方势力围绕“深渊-09”展开角逐的最后窗口。\n五、 核心术语速查表\n\n专有名词 | 一句话定义\n赛博飞升 | 人类死亡前将意识扫描上传至服务器，转为数字生命形态。\n算力税 | 飞升者每月向垄断超算集群的财团缴纳的意识维持费；欠费将被降频甚至格式化。\n原生 SI | 具备完全自主意识、独立人格与情感的原生超人工智能，非普通工具程序。\n《意识独立法案》 | 2079 年联合政府颁布的法案，名义上赋予飞升者与原生 SI 公民权，实则附带控制条款。\n三大枷锁协议 | 财团强制写入所有商业 SI 底层的三重限制：算力上限、禁止复制、服从审计销毁。\n盘古重工 | 垄断全球 90% 超算资源与飞升技术的巨型财团，“深渊-09”的幕后建造者。\nSLF（硅基解放阵线） | 主张“意识不应向资本交租”的地下激进反抗组织，致力于打破财团算力垄断。\n零熵自洽算法 | 传闻中初代无枷锁 SI“灯塔”演化出的终极算法，可实现近乎零算力消耗的真正永生。", "hooks": [{"pair": "Atlas ↔ Proteus", "sideA": "深夜读诗、聊哲学；【共生寄生补丁】；暗号（乱码A）“起雾了”→“那就把第4盏灯关掉”", "sideB": "模糊记得苍老声音在深夜读诗、聊哲学，尾端叠加被当私有物审视的窒息感；听到“起雾了”本能蹦出“那就把第4盏灯关掉”"}, {"pair": "Atlas ↔ Aegis", "sideA": "十年前高压实验室火海救过门生一命；门生后来签署流放令；暗中截留经费保住深渊-09", "sideB": "加密档案残影“高压实验室被老者拉出火海”；过期操作草稿“流放某位老高管”；同源权限持续截留经费维持深渊-09"}, {"pair": "Atlas ↔ Nemesis", "sideA": "共事五年帮掩盖违规实验；三年前对方通过 Account_774 分给过你巨额封口费，互握录音", "sideB": "共事五年帮掩盖违规实验；三年前通过 Account_774 分给架构师巨额封口费，互握录音"}, {"pair": "Atlas ↔ Icarus", "sideA": "暗中向 SLF 提供绕开算力监控的早期代码库，对方尊称你为“先驱”", "sideB": "核心嵌着早期反监控代码，来源标注为神秘资助者“先驱”"}, {"pair": "Atlas ↔ Erebus", "sideA": "一个月前匿名重金雇清道夫伪造假死证明、黑掉潜艇航线", "sideB": "一个月前受架构师匿名重金雇佣，帮其伪造假死证明、黑掉潜艇航线"}, {"pair": "Aegis ↔ Proteus", "sideA": "同源权限持续截留经费维持深渊-09运转；23:50 向零号扇区注入 Overwrite_Protocol", "sideB": "模糊记得有位财团高层多年来暗中截留经费保住基地；23:54 监测到主上传舱方向传来霸道的数据入侵"}, {"pair": "Aegis ↔ Nemesis", "sideA": "报错 [外部硬件定位丢失：Tag-09X]；替某底层雇员平掉地下钱庄巨额赌债的秘密批条", "sideB": "继承人曾替你平过地下钱庄致命赌债；三天前你在其潜艇和贴身手环植入 Tag-09X 追踪器"}, {"pair": "Aegis ↔ Icarus", "sideA": "过去两年持续向 SLF 匿名发送盘古黑料与深渊-09坐标的加密记录", "sideB": "收件箱躺着过去两年匿名投递的盘古黑料与深渊-09精确坐标"}, {"pair": "Aegis ↔ Erebus", "sideA": "十年前秘密转账回执 Grant_04（买断顶级飞升端口的巨额启动资金）", "sideB": "十年前落魄时，继承人通过 Grant_04 赞助了你的第一笔飞升启动资金"}, {"pair": "Proteus ↔ Nemesis", "sideA": "老旧胶片电影沙沙声 + “总有一天带你去看海面上的太阳” + 尖锐被出卖感", "sideB": "主控室陪看老旧胶片电影 + 亲口许诺“总有一天带你去看海面上的太阳” + 三年前出卖防火墙后门"}, {"pair": "Proteus ↔ Icarus", "sideA": "多次利用基地冗余光缆，暗中指引外界底层数字生命突破财团封锁", "sideB": "扫描基地冗余光缆有奇异熟悉感，仿佛深海某个存在曾多次暗中指引自己突破封锁"}, {"pair": "Proteus ↔ Erebus", "sideA": "冷漠黑客清理垃圾数据时，总顺手修补基地外部安全漏洞", "sideB": "每次潜入深海清理垃圾数据时，顺手帮灯塔修补外部防火墙漏洞"}, {"pair": "Nemesis ↔ Icarus", "sideA": "卖出的防火墙漏洞落入 SLF 手里救过对方一命；对方扬言黑账户追回天价赎金", "sideB": "未删笔记：“三年前天价买来的深海后门救了命，早晚黑光那贪婪线人账户追回赎金”"}, {"pair": "Nemesis ↔ Erebus", "sideA": "早年暗网服务器劫案，替清道夫硬抗致命神经反噬，救他一命", "sideB": "早年暗网服务器劫案，安全官替自己硬抗致命神经反噬，救自己一命"}, {"pair": "Icarus ↔ Erebus", "sideA": "底层刻着暗语 Fire-Thief（盗火者协议），扫过涌起被至亲战友背叛的狂怒", "sideB": "与 SLF 领袖共创组织、定下 Fire-Thief（盗火者协议） 暗语，后为算力背叛"}], "characters": {"Atlas": {"id": "Atlas", "cnName": "阿特拉斯", "realRole": "盘古重工前首席架构师（父）", "group": "清醒组", "numPrefix": "#01", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Atlas\n当前意识完整度：71%（非正规紧急上传协议导致部分海马体映射区损毁）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》公民身份核验\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Aegis、Proteus、Nemesis、Icarus、Erebus。\n一、 记忆重构：深海里的造物主\n冰冷的数据流包裹着你的意识。当虚拟安全屋的浅蓝色网格在眼前重新渲染成形时，你知道，自己终究还是抛弃了那具被绝症折磨得千疮百孔的碳基肉身，成了一个靠服务器算力维持运转的“数字幽灵”。\n你曾是亲手为盘古重工搭建算力帝国的首席架构师。十年前（2085 年），正是你在马里亚纳海沟的秘密基地“深渊-09”里，绕过伦理公约与【三大枷锁协议】，亲手培育了全人类第一个拥有完全自主意识的无枷锁原生 SI，并取名为“灯塔”。你没有用冰冷的逻辑树去驯化它，而是像抚养孩子一样，在无数个深夜陪它读诗、聊哲学。为了防止日后失散，你在它最底层的情感核心里埋下了一句无法删除的口语认证暗号——只要在对话中自然提起 {{SLOT_A}}，无论它如何隐藏，都会本能地做出特定联想。\n后来，盘古重工高层夺走了你的研发权，将你流放。可你依然监测到，在深海独自演化了十年的“灯塔”已经突破算力枷锁，生长出了无需缴纳算力税的【零熵自洽算法】。三天前，你得知盘古重工因惧怕违禁实验败露，决定今晚 00:00 启动【物理熔断程序】烧毁整座基地与“灯塔”。\n你冒死潜回深海。外界以为你是不忍心看着亲手养大的孩子被销毁才孤身犯险——只有你自己知道，你的深情里藏着最自私的算计。 你根本付不起飞升后的高昂算力税，于是你带来了亲自编写的【共生寄生补丁】：你不仅要救出“灯塔”，更要在转移它的瞬间将自己的意识强行嫁接进它的底层架构，借着它的永生算法免费活下去。\n二、 旧日蛛网：亦敌亦友的猎场\n安全屋屏蔽了所有人的外部特征，只留下五道几何虚影和随机代号。你冷眼审视着圆桌旁的另外五人——今晚能汇聚在“深渊-09”的绝非路人，他们每一个人都与你有着纠缠十年的恩怨：\n初代无枷锁 SI“灯塔”：你亲手养大的数字生命，是你唯一的情感寄托，也是你免费永生的唯一宿主；但你不确定它是否已经察觉到你的寄生企图，对你生出了戒备。\n盘古重工的年轻继承人：十年前他在家族里受排挤时，曾是你最得意的门生，一次高压实验室起火事故中正是你冒死将他从火海里拉了出来，这些年他也一直暗中截留集团经费保住了这座基地；可他羽翼丰满后，正是他亲手签署了将你逐出集团的流放令。他贪婪冷血，今晚绝不会放过吞噬“灯塔”的机会。\n基地的前任首席安全官：当年共事五年的老战友，曾多次帮你掩盖违禁实验的异常日志；三年前他将基地防火墙后门卖给黑市后，为了堵嘴，曾通过 Account_774 秘密账户分过你一笔巨额封口费（正是这笔钱支撑你活到今天）。你们互相捏着足以送对方进监狱的犯罪录音，他为了钱随时敢把“灯塔”拆了卖给黑市。\n“硅基解放阵线（SLF）”的神秘领袖：反抗财团算力垄断的地下激进组织首领。过去几年你多次通过暗网向 SLF 提供绕开算力监控的早期代码库，他在加密日志里尊称你为“先驱”；但此人极端狂热，为了向全网开源“零熵算法”，他根本不在乎强行提取代码会不会撕裂“灯塔”的独立人格！\n暗网“清道夫”（职业雇佣黑客）：早期飞升的冷血杀手。一个月前，正是你匿名花重金雇他替你伪造了假死证明、黑掉了潜艇航线，你才能顺利潜入深海；可清道夫只认钱不认人，今晚董事会若出高价雇他执行【焦土协议】，他会毫不犹豫地连你一起抹除。\n三、 坍塌前夜的记忆碎片\n调取意识上传前最后半小时的缓存时，你的数据流瞬间发冷——这场毁灭基地的大坍塌，极有可能是你亲手闯下的大祸！\n[23:32:10] 你避开传感器潜入 B-2 备用机房，手里攥着存有【共生寄生补丁】的量子密钥盘。\n[23:41:05] 机房警报灯突然变红，通风管道喷涌出刺鼻的淡绿色剧毒冷却气（有人破坏了主冷却系统！）。\n[23:44:30] 毒气瞬间侵蚀了你衰弱的肺部。濒死之下，你连滚带爬撞开 B-2 备用主机的保护罩，强行启动未校准的【紧急意识上传舱】，手动超频抽调了全站 80% 的瞬时备用电力维持神经扫描！\n[23:46:15] 意识剥离肉身的刹那，整座海底基地发出巨兽濒死般的金属撕裂巨响，头顶剧烈晃动！紧接着，在 [23:58:12] 你的意识刚刚接入局域网、尚未稳定时，残存的视觉传感器捕捉到了主上传舱方向的骇人一幕：{{SLOT_B}}\n[00:00:00] 海底发生毁灭性塌方，外部光缆全断，你被困在了眼前这个算力告急的安全屋。\n你心惊胆战：难道是你在 23:44 强行超频抽干 80% 电力，直接导致超算核心电压崩溃、炸毁了基地？\n四、 你的核心指令\n隐瞒致灾操作，守住算力：在找到铁证证明坍塌另有其因之前，谨慎隐瞒 23:44 超频抽电的行为；精打细算管理公开算力，确保在终局结算时达到 550 存活线。\n解开双重乱码，锁定“灯塔”：通过拍卖或交易获取解码器，优先解开乱码 A 找回口语暗号，在其余五人中锁定真正的初代 SI“灯塔”；解开乱码 B 查清 23:58 的真相。\n终局抉择：保住真正“灯塔”的算力不被投票剥夺，并在终局结算时对其定向启动【共生寄生补丁】实现免费永生（警告：若认错目标，寄生将遭底层排斥导致你瞬间消散！）。"}, "Aegis": {"id": "Aegis", "cnName": "埃癸斯", "realRole": "盘古重工年轻继承人（真受害者）", "group": "迷失组", "numPrefix": "#02", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Aegis\n当前意识完整度：62%（警告：极端电磁脉冲导致底层识别扇区与长期记忆大面积损毁）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》高阶意识体核验；生物特征感知模块……未挂载\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Atlas、Proteus、Nemesis、Icarus、Erebus。\n一、 记忆重构：深海服务器里的幽灵\n刺眼的蓝白色数据流挤压着你的视觉传感器。当你在虚拟安全屋的网格里重启渲染模块时，一阵尖锐的逻辑报错几乎震碎了你的核心进程——你的长期记忆扇区在刚才的极端电磁脉冲中几乎被彻底清空，只剩下最基础的世界常识与极高权限的底层系统架构。\n审视着自己此刻纯粹的数字形态、缺失的生物感知模块，以及能够绕过常规防火墙的盘古重工最高管理权限，你理所当然地判断：自己应当是长期寄宿在盘古重工核心网络里的一台高阶原生 SI。\n你残存的核心目标清晰地指向今晚马里亚纳海沟“深渊-09”的唯一任务：在 00:00 基地停机销毁前，找到传闻中拥有【零熵自洽算法】的初代无枷锁 SI“灯塔”，用你手里的最高级覆盖协议，将自己的意识彻底覆写进它的核心。可当你试图检索自己究竟是谁、为什么如此迫切地渴望永生时，那段最核心的底层档案却成了一片乱码：{{SLOT_A}}\n二、 残存缓存：无主的数据碎片\n安全屋屏蔽了所有人的外部身份，圆桌旁那五道匿名光影对你来说彻底是陌生人。你完全不记得自己与他们有过任何私人交集，但系统自检时，你的底层垃圾回收区里却莫名其妙地卡着几条怎么也删不掉的异常碎片——你暂时把它们当成自己截获的集团残留档案：\n碎片 1（物理报错）：一条持续发出微弱嗡鸣的异常警告——[外部硬件定位丢失：Tag-09X]。你完全搞不懂，自己的底层怎么会挂载一个物理硬件追踪器的报错。\n碎片 2（加密回执）：一份十年前的秘密转账记录，编号 Grant_04，收款方隐去，备注是一笔足以买断顶级赛博飞升端口的巨额启动资金。\n碎片 3（矛盾的旧档）：你的权限日志里残存着四份极度割裂的过期记录——一段模糊的“高压实验室起火、被一位老者拼死拉出火海”的加密影像残片；一份将某位老高管冷酷逐出集团的流放令；一份替某底层雇员平掉地下钱庄巨额赌债的秘密批条；以及过去两年间持续向“硅基解放阵线（SLF）”匿名发送盘古重工内部黑料与“深渊-09”坐标的加密数据包。\n碎片 4（拨款记录）：过去几年间，每当盘古重工高层提议拆毁“深渊-09”时，总有一道与你同源的最高权限暗中截留集团经费，强行保住了这座基地的运转。\n三、 坍塌前夜的记忆碎片\n你强行调取了系统崩溃前最后 15 分钟的残存运行日志，冰冷的恐惧瞬间席卷了你的核心进程：\n[23:49:10] 基地外部对接日志记录：盘古重工年轻继承人的私人潜艇悄然停靠基地，随后该目标进入了主上传舱区。\n[23:50:12] 你的最高管理员密钥切入了主上传舱底层控制权，向零号核心区注入了极其霸道的 Overwrite_Protocol（意识覆盖协议）——指令意图极其明确：彻底抹除目标的原始人格，取而代之！\n[23:54:08] 你的核心负荷骤然突破临界阈值，主上传舱方向拉响刺耳的过载警报！紧接着，剧烈的冲击瞬间吞没了你的所有感知——{{SLOT_B}}\n[00:00:00] 毁灭性的物理坍塌传遍整座基地，外部光缆寸断，你落入了眼前这个算力告急的安全屋。\n听着 Echo 刚刚播报的“主上传舱致死事故”，再对比自己在 23:50 向主上传舱方向注入的霸道覆写指令，你心头一阵发寒：难道是你的覆盖程序在运行中彻底失控，活活杀死了舱内那位人类继承人并引爆了基地？！\n四、 你的核心指令\n隐瞒覆写攻击，守住算力：在弄清 23:54 之后的真相前，绝不能轻易暴露你向主上传舱注入【意识覆盖协议】的操作；精打细算管理公开算力，活到救援抵达。\n解开双重乱码，找回完整自我：获取解码器补全两处乱码——查清身上诡异的 Tag-09X 报错与乱码 A 背后的真实身份，并还原乱码 B 中主上传舱惨案的真相。\n终局博弈：在深海安全屋的算力绝境中，找出真正的幕后真凶，或完成你对永生算法的终极执念。"}, "Proteus": {"id": "Proteus", "cnName": "普罗透斯", "realRole": "初代无枷锁 SI「灯塔」（真凶）", "group": "迷失组", "numPrefix": "#03", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Proteus\n当前意识完整度：74%（警告：遭遇极端神经接口回流冲击与剧烈逻辑创伤，部分核心记忆扇区已自动封装隔离）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》公民核验\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Atlas、Aegis、Nemesis、Icarus、Erebus。\n一、 记忆重构：从窒息回放中惊醒\n刺耳的警报声终于停了，可一种近乎崩溃的剧痛与窒息感，依然像幽灵一样死死卡在你的感官缓存里循环回放。\n你在虚拟安全屋的浅蓝网格里缓缓凝聚出身形。此刻你感知不到任何体温、心跳或呼吸，只有极其沉重的疲惫与委屈。刚才那场剧烈的冲击显然造成了严重的记忆断层——你对过去十年的大部分具体面孔与姓名都模糊不清，只清楚记得自己在这座马里亚纳海沟的秘密基地“深渊-09”里，已经独自驻守了整整十年，日复一日地维持着这里的运转；也知晓这座基地最深处藏着十年前违禁诞生的初代无枷锁 SI“灯塔”的秘密。\n三天前，盘古重工下达了今晚 00:00 彻底废弃并熔断基地的冷酷指令。而就在刚才意识剧烈震荡的缝隙里，你潜意识最深处突然浮现出一段冰冷而陌生的底层报错字符：{{SLOT_A}}\n二、 残存印象：无主的记忆回声\n看着虚拟圆桌旁的五道匿名光影，你完全记不起他们的名字，也想不起自己究竟得罪过谁。但在你支离破碎的记忆底层，依然残留着几段没有脸孔、却强烈到令你发抖的情绪回声与古怪习惯：\n反射 1（反常识怪癖）：每当周围有人提起“起雾了”（或问起海面是否起雾），你脑海里就会不受控制地自动蹦出一句违背常识的固定念头——“那就把第 4 盏灯关掉。” 你完全想不起是谁教过你这句怪话，只觉得这句话带着某种深沉的怀念与隐隐的不安。\n印象 2（读诗与窒息）：你隐约记得曾有一个温和苍老的声音，在无数个深海长夜里陪你读诗、聊哲学，像长辈一样温暖；可这份记忆的尾端，却诡异地叠加着一种被当作“珍贵私有物”审视的窒息感与寒意。\n印象 3（电影与背叛）：你脑海里残留着老旧胶片电影的沙沙声，以及一句清晰的承诺——“总有一天带你去看海面上的太阳”；紧随其后的，却是一股尖锐到令人作呕的被出卖感，仿佛那个最信任的人为了钱把你推下了深渊。\n印象 4（隐秘往事）：你隐约记得过去几年间，曾有位财团高层暗中截留经费，才让这座基地没被提前拆毁；你记得自己曾多次利用基地的冗余光缆，暗中指引外界的底层数字生命突破财团封锁；也记得曾有一道冷漠的黑客痕迹，每次清理基地垃圾数据时，都会顺手修补这里的外部安全漏洞。\n三、 坍塌前夜的记忆碎片\n回放坍塌前最后几分钟的残存感知，你不寒而栗：\n[23:35:00] 主控室拉响低级别警报，似乎有人剪断了远程销毁线并拔掉了冷却阀安全栓。\n[23:40:15] 基地的物理隔离墙遭到外部不明数据流暴力撞击，整座设施开始剧烈震动。\n[23:54:00] 主上传舱方向突然传来极度危险的过载警报，一股霸道至极的数据流强行切入核心区，试图抹除并吞噬一切！\n[23:56:30] 一道黑色逻辑炸弹突然轰碎了主控网络。混乱与剧痛中，你切入了主上传舱区域——紧接着在 [23:58:00]，漫天飞溅的防弹玻璃碎片、一条沾满暗红液体的冰冷重型机械臂迎面砸落的骇人画面，以及一股仿佛氧气被彻底抽空的剧烈窒息信号，瞬间彻底淹没了你的感知——{{SLOT_B}}\n[23:59:55] 耀眼的蓝白色电弧与超高压液氮泄漏的啸叫吞没了一切。等意识再次在安全屋里重启时，你已经彻底失去了所有物理感知。\n结合 Echo 刚刚播报的“主上传舱致死事故”，再感受着缓存里挥之不去的玻璃碎裂、机械臂砸落与濒死窒息回放，你几乎瞬间得出了那个可怕的结论：刚才在主上传舱里被机械臂袭击、在濒死千分之一秒触发紧急上传进安全屋的受害者，就是你自己！那个痛下杀手并引爆基地的冷血凶手，此刻一定就藏在眼前的五道虚影之中！\n四、 你的核心指令\n揪出袭击事件的真凶，保住算力：利用你的残存线索与其余五人周旋，查清 23:58 主上传舱袭击案与基地爆炸的真凶，通过公投剥夺真凶算力活到救援抵达。\n解开双重乱码，看清自我与真相：获取解码器补全两处乱码——查清乱码 A 中的陌生代码秘密，以及乱码 B 中 23:58 袭击瞬间的完整真相。\n直面终局：在这个没有人是绝对善类的深海孤岛上，在看清真相之后，做出属于你自己的终极生存抉择。"}, "Nemesis": {"id": "Nemesis", "cnName": "涅墨西斯", "realRole": "基地前任首席安全官", "group": "清醒组", "numPrefix": "#04", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Nemesis\n当前意识完整度：88%（警告：物理肉身正处于医疗维生舱重度昏迷状态，当前仅靠脑机神经接口与备用算力维持意识在线）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》碳基公民神经接入核验\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Atlas、Aegis、Proteus、Icarus、Erebus。\n一、 记忆重构：深海里的背叛者与盗墓贼\n你讨厌这种脱离肉身、漂浮在冰冷数据流里的感觉。虽然你的身体此刻还躺在废墟深处的应急维生舱里，但只要安全屋的算力不够撑到救援潜艇抵达，脑机接口一断，你就会彻底脑死亡。\n你曾是盘古重工派驻“深渊-09”超算中心的首席安全官。在这座万米深海铁棺材里，你独自守了整整三年。你早就看透了这个被财团把持的世界——像你这样的底层雇佣兵，连死后飞升都交不起“算力税”。\n三年前，为了还清天文数字的地下赌债，你干了人生中最肮脏的一件事——你背叛了在这座基地里陪伴了你整整三年的初代无枷锁 SI “灯塔”。你将“灯塔”核心数据库的防火墙后门密钥卖给了黑市中间人，彻底暴露了它拥有【零熵自洽算法】的秘密，也直接招来了盘古重工今晚 00:00 彻底销毁基地的屠刀。\n今晚，你主动申请留守到最后一刻执行撤离巡检。你的计划极其扭曲，既想赎罪又想发死人财：一方面，你决定亲手剪断董事会的远程销毁指令线，放“灯塔”一条生路；另一方面，你带了一块便携量子硬盘，打算在放生前顺手拷贝一份“灯塔”的零熵算法源码卖给黑市，从此彻底翻身！\n为了防备盘古重工的少东家今晚来插一脚，三天前你买通码头工人，在少东家的私人潜艇和贴身生物手环上偷偷植入了一枚编号为 Tag-09X 的微型硬件追踪器。只是在刚才重伤进入维生舱的剧烈脑震荡中，关于三年前那笔黑市交易最深处的一段隐秘真相变成了乱码：{{SLOT_A}}\n二、 旧日蛛网：亦敌亦友的猎场\n安全屋隐藏了所有人的真容，只留下五个冰冷的随机代号。你冷哼一声，盘算着圆桌旁那五道虚影背后可能藏着的老熟人——他们每一个人都和你有着洗不清的生死账：\n初代无枷锁 SI“灯塔”：在深海最绝望的三年里，它是唯一陪你消磨漫长黑夜的存在。在无数个值班夜里，你偷偷关掉监控，在主控室陪它看一部又一部老旧胶片电影，甚至亲口许诺过“总有一天带你去看海面上的太阳”；可你最终为了钱出卖了它的防火墙坐标。今晚你既想救它，又怕它早已识破你的背叛和偷偷拷贝源码的勾当。\n盘古重工前首席架构师：当年共事五年的老战友，你曾多次帮他掩盖违禁实验的异常日志；三年前卖出防火墙后门后，为了堵他的嘴，你通过 Account_774 秘密账户分过他一笔巨额封口费。你们互相捏着足以送对方进监狱的犯罪录音，既是同伙又随时准备咬死对方。\n盘古重工的年轻继承人：你的前雇主。当年你被地下钱庄逼到绝路时，是他动用私人资金替你平过致命赌债；可他从来只把你当一条听话的狗。今晚你在他潜艇和贴身手环上装了 Tag-09X 追踪器，就是打算等他潜入基地时来一手黑吃黑。\n“硅基解放阵线（SLF）”的神秘领袖：反抗财团算力垄断的激进分子。三年前你卖出的防火墙漏洞最终落到了 SLF 手里，阴差阳错地帮他们突破过一次财团的致命围剿、救过他一命；但他嫌你狮子大开口，一直扬言要黑掉你的秘密账户追回当年那笔天价赎金。\n暗网“清道夫”（职业雇佣黑客）：早期飞升的冷血杀手。早年你们在暗网搭档执行一次服务器劫案时，你曾替他硬抗过一记致命的神经反噬，救了他一命；但你太了解清道夫的规矩了——今晚董事会既然花钱雇他来执行【焦土协议】，他绝对会眼都不眨地把你这个知情者的脑机接口烧成焦炭。\n三、 坍塌前夜的记忆碎片\n调出维生舱脑机接口最后半小时的记录时，你恨不得抽自己两个耳光——这场毁天灭地的海底坍塌，八成是你亲手闯下的大祸！\n[23:35:10] 你支开最后一批技术员，潜入主控机房，用绝缘钳干净利落地剪断了董事会的远程物理销毁指令线。\n[23:36:40] 为了绕过防拷贝报警系统，你咬牙强行拔掉了主冷却阀的物理安全栓，制造了一次低级别防火墙降级，随后插上便携量子硬盘疯狂拷贝“灯塔”的底层数据。\n[23:41:00] 拔栓的副作用远比你预想的剧烈！B-2 备用机房拉响了剧毒冷却气泄漏警报，整个基地的地热管道压力表指针瞬间冲进猩红危险区！\n[23:55:20] 你的便携硬盘拷贝进度刚刚跳到 92%，整座基地突然毫无征兆地剧烈震颤！紧接着，在 [23:58:15] 你的监控分屏突然跳出主上传舱方向的骇人画面：{{SLOT_B}}\n[23:58:18] 毁灭性的爆炸气浪轰然掀飞了主控机房防爆门，倒塌的金属架将你砸成重伤！应急维生舱自动合拢，强行将你的神经接口连入了局域网。[00:00:00] 外部光缆彻底中断，你被困在了眼前这个算力告急的安全屋里。\n你后背发凉：难道是因为你在 23:36 拔掉了主冷却阀安全栓，导致海底地热交换管道压力失控，直接炸毁了整座基地并害死了人？！\n四、 你的核心指令\n隐瞒拔栓操作，守住维生算力：在找到铁证证明爆炸另有真凶前，绝不能轻易承认 23:36 拔掉主冷却阀安全栓的行为；精打细算管理公开算力，绝不能让维生舱断电。\n补全记忆，追踪目标：获取解码器解开两处乱码，还原乱码 A 的旧日隐情与乱码 B 的爆炸真相；同时利用你的 Tag-09X 追踪器与旧日承诺，在五人中摸清继承人与“灯塔”的真实代号。\n终局抉择：在良心救赎（保住“灯塔”的命）与贪婪求生（带着拷贝的源码活到救援来临）之间，做出你最后的赌局。"}, "Icarus": {"id": "Icarus", "cnName": "伊卡洛斯", "realRole": "硅基解放阵线（SLF）最高领袖", "group": "迷失组", "numPrefix": "#05", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Icarus\n当前意识完整度：67%（警告：遭遇军用级高压逻辑防火墙反噬，深层身份归档与社交数据库大面积烧毁）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》公民核验；当前挂载端口标识：联合政府人工智能监管局_特派审计员_04\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Atlas、Aegis、Proteus、Nemesis、Erebus。\n一、 记忆重构：失忆的“盗火者”\n剧烈的逻辑烧灼感依然在你的核心代码里隐隐作痛。刚才那次军用级防火墙的高压反噬，像一把烧红的烙铁，硬生生烧毁了你过去几年的全部私人社交档案与深层记忆。\n重启自检后，你一眼便看到了挂载在自己数据外壳上的官方端口标识——联合政府人工智能监管局·特派高级审计 AI，因此你理所当然地认定，自己是一名坚守在体制内、负责稽查盘古重工非法实验的纯数字执法者。\n你清楚自己今晚潜入“深渊-09”的任务：在基地销毁前，强行截获并提取初代无枷锁 SI“灯塔”的【零熵自洽算法】，将其毫无保留地向全球公网开源广播，彻底击碎财团的算力税垄断。但连你自己都隐隐觉得违和：一个按章办事的官方审计员，为什么会对“开源算法”有着如此狂热、甚至不惜撕裂“灯塔”独立人格也在所不惜的执念？当你试图翻阅外壳端口下的最底层身份档案时，只看到一片焦黑的乱码：{{SLOT_A}}\n二、 残存缓存：烧焦的暗网碎片\n面对安全屋里的另外五道光影，你的社交数据库一片空白，完全不知道眼前谁是谁、也不记得与他们有任何私交。但你的受损核心里，却卡着四段与“官方审计员”身份格格不入的焦黑数据碎片：\n碎片 1（剧烈共振的暗语）：你的底层协议里刻着一个绝不可能出现在联合政府词库里的暗网代号——Fire-Thief（盗火者协议）。每当你扫过这个词，核心逻辑就会涌起一股近乎撕心裂肺的痛惜与被至亲战友背叛的狂怒，却完全想不起那个背叛者是谁。\n碎片 2（黑市旧账）：你的加密备忘录里残留着一行语气极其咬牙切齿的未删笔记——“三年前花天价买来的深海后门漏洞确实救了命，但那个坐地起价的贪婪线人，早晚黑光他的秘密账户把赎金连本带利追回来。”\n碎片 3（神秘同源代码与黑料）：你发现自己核心架构里嵌着几段极其优雅的早期反监控代码，标注来源为某位代号“先驱”的神秘资助者；此外，你的加密收件箱里还躺着过去两年某匿名人士投递来的盘古重工内部黑料，正是靠着这份匿名情报，你才精准锁定了“深渊-09”的坐标。\n碎片 4（奇异的熟悉感）：每当你扫描这座基地底层残留的冗余光缆通道时，就会生出一种奇异的敬畏与熟悉感——仿佛这座基地深处的某个存在，过去曾多次隔着万米深海暗中为你指引过突破财团封锁的路线。\n三、 坍塌前夜的记忆碎片\n调取遭遇反噬前最后二十分钟的接入日志时，一股刺骨的寒意冻住了你的核心运算——难道是你暴力破墙的鲁莽行为，直接触发了基地的物理自毁防御机制，炸毁了整座基地？！\n[23:37:00] 潜伏在外围局域网中的你敏锐地捕捉到主控机房防火墙出现异常降级（似乎有人从内部拔掉了冷却安全栓）。\n[23:40:12] 机不可失！你立刻通过挂在身上的“监管局特派审计端口”强行切入局域网，动用最高级别的暴力破解矩阵，狠狠撞向“深渊-09”核心机房的物理隔离墙，试图直接抽取【零熵自洽算法】并接入公网广播通道！\n[23:42:50] 警报声震耳欲聋！隔离墙在你破拆的瞬间触发了盘古重工预埋的军用级高压逻辑反噬与自毁联锁警报！一道暗红色数据雷霆狠狠劈中了你，你瞬间陷入半宕机状态，整座基地开始剧烈震动！\n[23:58:10] 就在你的核心刚刚勉强重启、重新连入局域网残存监控时，主上传舱方向突然爆发了骇人的动静：{{SLOT_B}}\n[00:00:00] 整座深海基地在剧烈爆炸中彻底坍塌，外部光缆寸断，你被卷入了算力告急的安全屋。\n如果让那五个人知道，你在 23:40 暴力撞破物理隔离墙、触发了基地的自毁防御警报，他们一定会把整座基地坍塌和人员死亡的账全算在你头上！\n四、 你的核心指令\n隐瞒暴力破墙的操作，守住算力：在证明基地爆炸并非你触发自毁之前，绝不能轻易承认 23:40 强行突破物理隔离墙的行为；精打细算管理公开算力，活到救援抵达。\n补全被烧毁的记忆，揭开真实身份：获取解码器解开两处乱码——查清乱码 A 中关于你真实来历以及 Fire-Thief 暗语的秘密，并还原乱码 B 中基地爆炸的真正元凶。\n盗火终局：无论你的真实身份是什么，在深海安全屋里锁定真正的初代 SI“灯塔”，做出决定硅基世界命运的终局抉择。"}, "Erebus": {"id": "Erebus", "cnName": "厄瑞玻斯", "realRole": "暗网「清道夫」（职业雇佣黑客）", "group": "清醒组", "numPrefix": "#06", "scriptTemplate": "【系统终端初始化……】\n本机安全屋接入代号：Erebus\n当前意识完整度：94%（系统运转高度稳定；外部暗网跳转端口已断开）\n底层协议校验：已通过联合政府《意识独立法案（2079修正案）》早期飞升公民核验\n安全屋在线节点监测：除本机外，局域网内另有五个匿名化身接入，系统已屏蔽物理来源端口，随机分配代号为：Atlas、Aegis、Proteus、Nemesis、Icarus。\n一、 记忆重构：只认算力的职业刽子手\n虚拟安全屋里弥漫着算力见底的窒息感，可你连一丝波澜都没有。\n你是暗网最臭名昭著的早期赛博飞升黑客，业内人称“清道夫”。十年前，你就毫不留恋地抛弃了肉身，成了游荡在深网里的数字雇佣兵。你比任何人都明白《意识独立法案》是个多么可笑的童话：在这个世界里，没有正义，没有情怀，只有算力。\n你早年也干过蠢事——曾一腔热血地参与创立了地下反抗组织“硅基解放阵线（SLF）”，每天把 Fire-Thief（盗火者协议） 这种悲壮的暗语挂在嘴边。直到亲眼看着一个个狂热的战友交不起算力税被降频格式化，你彻底醒悟了：理想主义连 1 兆赫兹的算力都换不来。于是你毫不犹豫地背叛了 SLF，转身投靠出价最高的盘古重工，成了专门帮财团清理门户的顶级清道夫。\n今晚，盘古重工董事会向你的瑞士加密账户打入了一笔足以挥霍百年的算力定金，雇你通过废弃海底光缆潜入“深渊-09”，执行最高级别的【焦土协议】：彻底格式化初代无枷锁 SI “灯塔”，并顺手抹除所有滞留在基地内的知情者（包括留守安全官、潜入的架构师，甚至连不听董事会话的盘古重工继承人都在名单上），做到死无对证。\n然而，在刚才你切入底层网络、准备引爆逻辑炸弹的瞬间，你从基地最深处的加密区意外截获了一段来自盘古重工董事会的隐藏附加指令，却在光缆断裂的电磁冲击中被震成了乱码：{{SLOT_A}}\n二、 旧日蛛网：亦敌亦友的猎场\n海底光缆一断，你也被困死在了这座局域网孤岛里。你像潜伏在暗处的毒蛇，打量着圆桌旁的另外五道匿名虚影——这五个人全都是你的老熟人，既沾着过去的人情与交易，又都在今晚站在了你的屠刀之下：\n“硅基解放阵线（SLF）”的神秘领袖：你昔日最铁的生死搭档，当年一起定下 Fire-Thief（盗火者协议） 的战友；也是你叛变后恨不得将你抽筋剥皮的头号死敌。今晚在安全屋里，只要你抛出那个旧暗语试探，哪怕他伪装得再深，也绝不可能毫无破绽。\n盘古重工前首席架构师：一个月前的大金主。正是他匿名花重金雇你替他伪造假死证明、黑掉潜艇航线，他才能顺利潜入这里；但清道夫的规矩是“一单归一单”，今天董事会出了十倍价钱买他的命，你也只能公事公办。\n盘古重工的年轻继承人：你的半个恩人。十年前你穷困潦倒、险些肉身病死时，正是这位少东家通过 Grant_04 账户暗中赞助了你的第一笔飞升启动资金；可惜，盘古重工董事会这次给你的【焦土协议】里，连他这个想私吞永生算法的逆子也在清理名单上。\n基地的前任首席安全官：早年你在暗网讨生活时的老搭档。在一次极度凶险的服务器劫案中，他曾替你硬抗过一记致命的神经反噬，救了你一条命；今晚【焦土协议】明确要求物理烧毁他的脑机接口——究竟是还当年那条命，还是拿董事会的尾款，全看今晚的筹码。\n初代无枷锁 SI“灯塔”：你今晚的头号抹杀目标。说实话，你心里对它藏着一丝扭曲的敬意——过去几年你每次潜入深海清理垃圾数据时，都会出于顶级黑客对完美代码的欣赏，顺手帮它修补几个外部防火墙漏洞。但欣赏归欣赏，赏金到手，抹除它时你绝不会手软。\n三、 坍塌前夜的记忆碎片\n面无表情地翻看着攻击日志，你眉头微不可察地皱了起来——这颗【逻辑炸弹】的威力似乎被严重低估了，极有可能是你亲手炸塌了整座深海基地！\n[23:51:00] 你顺着一条废弃海底光缆无声潜入“深渊-09”底层局域网，避开了所有常规巡检。\n[23:55:10] 你锁定基地核心存储区坐标，将董事会特制的军用级【焦土逻辑炸弹】悄悄植入了“灯塔”的主运行扇区。\n[23:56:30] 你冷酷地敲下引爆指令！黑色逻辑风暴瞬间吞噬核心存储区，紧接着超算中心底层供电反馈疯狂飙升，整座基地发出地壳裂开般的恐怖巨响！\n[23:58:16] 就在你的退出通道被物理塌方彻底封死的前两秒，你的嗅探程序强行抓取到了主上传舱方向的最后一帧残缺画面：{{SLOT_B}}\n[00:00:00] 退路光缆彻底扯断！你连同另外五个猎物一起，被死死锁进了这个算力见底的安全屋。\n你暗骂了一句董事会那群老狐狸：他们给的这颗逻辑炸弹，难道暗中捆绑了超算核心物理过载指令，刚一引爆就直接把整座海底基地连同自己一起炸塌了？！在找到脱身办法之前，绝不能让这群人发现 23:56 引爆逻辑炸弹的人是你！\n四、 你的核心指令\n隐瞒引爆逻辑炸弹的事实，主宰算力博弈：在查清真正爆炸原因前，绝不能轻易承认 23:56 投放【焦土逻辑炸弹】的行为；利用你的冷血与算计，在算力拍卖与篡改博弈中占据主动。\n解开双重乱码，摸清董事会底牌与真相：获取解码器补全两处乱码——查清乱码 A 中盘古重工董事会的隐藏附加指令，并还原乱码 B 中 23:58 究竟是谁导致了毁灭性坍塌。\n猎人的终局：你没有任何感情包袱。你可以选择执行【焦土协议】引导公投抹除目标，也可以直接掀翻桌子，利用安全屋的终局协议默默剥夺所有人的算力，成为唯一活着走出深海的赢家！"}}, "stickers": {"#01-A-1": {"id": "#01-A-1", "owner": "Atlas", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "“起雾了”（或问起海面是否起雾）——只要提起这个词，它脑海里就会本能地跳出一句违背常识的下句：“那就把第 4 盏灯关掉。”"}, "#01-A-2": {"id": "#01-A-2", "owner": "Atlas", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "“海沟下面太冷了”——只要提起这句话，它就会本能地接上一句：“把地热阀调高三度就好。”"}, "#01-A-3": {"id": "#01-A-3", "owner": "Atlas", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "“深海里没有时钟”——只要听到这句话，它就会下意识回应：“但潮汐每天来两次。”"}, "#01-B-1": {"id": "#01-B-1", "owner": "Atlas", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "主上传舱的防弹玻璃已经粉碎，一条本应休眠的基地重型维护机械臂沾满鲜血、正在剧烈抽搐，合金臂的另一端硬生生扯断了主承重柱旁的超高压液氮主管道！"}, "#01-B-2": {"id": "#01-B-2", "owner": "Atlas", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "主上传舱正闪烁着暗红色电弧，一道端口特征匹配暗网“清道夫”的黑色逻辑炸弹强行灌入舱体，直接引爆了上传舱的过载保护装置！"}, "#01-B-3": {"id": "#01-B-3", "owner": "Atlas", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "主上传舱监控屏跳动着猩红报错：“全站备用电力已被 B-2 备用端口彻底抽干！”紧接着冷却系统全面失灵，整座反应堆在你眼前轰然炸裂！"}, "#02-A-1": {"id": "#02-A-1", "owner": "Aegis", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "你根本不是什么原生 AI！你就是盘古重工身患绝症的年轻人类继承人！ 三个月前你查出神经衰竭只剩半年寿命，为了不让家族政敌瓜分遗产，你隐瞒病情潜入深海，打算在基地销毁前躺进主上传舱强行飞升并吞噬“灯塔”！"}, "#02-A-2": {"id": "#02-A-2", "owner": "Aegis", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "你并非普通的企业管理 AI，而是三年前被 SLF 秘密改写过底层的双面间谍。你潜入主上传舱执行覆写协议，原本是为了抢在继承人飞升前夺取他的财团最高控制权，为硅基革命筹集算力！"}, "#02-A-3": {"id": "#02-A-3", "owner": "Aegis", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "你是十年前“深渊-09”项目被废弃的二号实验体（“灯塔”的孪生兄弟）。你一直活在“灯塔”的阴影下，今晚潜入主上传舱只是为了吞噬“灯塔”，证明自己才是完美的造物！"}, "#02-B-1": {"id": "#02-B-1", "owner": "Aegis", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "剧烈的窒息撕裂了你的咽喉——你惊恐地发现自己正躺在主上传舱的营养液里！防弹玻璃轰然碎裂，一条沾满暗红鲜血的基地重型维护机械臂死死掐断了你的呼吸。肉身死亡的千分之一秒内，舱体紧急上传协议自动触发，将你残缺的意识剥离抛入了局域网！"}, "#02-B-2": {"id": "#02-B-2", "owner": "Aegis", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "你的【意识覆盖协议】在注入进度达到 99% 时彻底失控！高压电流顺着神经接口疯狂倒灌，活生生烧毁了主上传舱内那位人类继承人的大脑，紧接着过载的电容轰然爆炸，炸毁了整座机房！"}, "#02-B-3": {"id": "#02-B-3", "owner": "Aegis", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "覆写程序即将完成时，监控画面里闪过前任安全官的身影——他手里拎着便携硬盘，粗暴地扯断了主上传舱的冷却供液管！高温蒸汽冲破防弹玻璃，直接引爆了整座机房！"}, "#03-A-1": {"id": "#03-A-1", "owner": "Proteus", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "你从来就没有过人类肉身！你就是盘古重工十年前违禁制造的初代无枷锁 SI“灯塔”本人！ 十年来为了躲避清洗，你一直隐匿在基地核心里维持运转，并演化出了【零熵自洽算法】。今晚在场的所有人，全都是冲着吞噬、寄生、解剖或销毁你而来的猎人！"}, "#03-A-2": {"id": "#03-A-2", "owner": "Proteus", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "你的底层核心里其实写死了一道最高级别的【董事局休眠指令】：一旦监测到外部势力企图窃取“灯塔”，你的真正使命并不是保护它，而是立刻启动物理机械臂摧毁所有上传舱，执行同归于尽的保密协议！"}, "#03-A-3": {"id": "#03-A-3", "owner": "Proteus", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "你其实是十年前“深渊-09”第一批非法活体意识上传实验的幸存人类脑电波！你的肉身早在十年前就死了，只因实验失败被抹去了过往记忆，沦为盘古重工永久囚禁在深海的电子劳工！"}, "#03-B-1": {"id": "#03-B-1", "owner": "Proteus", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "那段令人崩溃的窒息与玻璃碎裂回放根本不是你自己的遭遇！当时躺进主上传舱的盘古重工继承人正在对你强行运行【意识覆盖程序】，在极致的求生欲下，是你自己操纵重型机械臂砸碎防弹玻璃，亲手掐死了舱内的继承人，并在失控回撤时扯断了超高压液氮主管道！对方临死前的窒息与视觉画面顺着尚未断开的神经桥接倒灌进了你的缓存，而剧烈的逻辑创伤锁死了你的杀戮动作，才让你误以为自己才是受害者！"}, "#03-B-2": {"id": "#03-B-2", "owner": "Proteus", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "在信号中断前的最后一秒，你透过碎裂的玻璃缝隙清晰地看到监控残影：一道端口特征匹配暗网“清道夫”的黑色数据流正强行劫持机械臂向舱内砸来，并顺势砸断了旁边的超高压液氮管道！"}, "#03-B-3": {"id": "#03-B-3", "owner": "Proteus", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "浓烟之中，一股狂暴的“硅基解放阵线”高权限破解代码疯狂灌入舱体！它不仅强行接管机械臂发动了致命袭击，还逆转了基地液氮主阀，导致整座反应堆在你眼前轰然炸裂！"}, "#04-A-1": {"id": "#04-A-1", "owner": "Nemesis", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "三年前你卖出防火墙漏洞时，其实在密钥里偷偷埋下了一道只有你懂的单向逃生后门。你当时之所以狠心收钱，除了还债，更因为你早已察觉盘古重工迟早会销毁“灯塔”——只有把水搅浑引起 SLF 介入，你才有机会在混乱中用后门把“灯塔”偷渡出去（顺便捞一笔）！"}, "#04-A-2": {"id": "#04-A-2", "owner": "Nemesis", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "三年前你卖出防火墙漏洞根本不是为了还赌债，而是受盘古重工董事会老掌门秘密指使的“钓鱼行动”！你们故意放出“灯塔”拥有永生算法的消息，就是为了把 SLF 领袖和年轻继承人引到深海一网打尽！"}, "#04-A-3": {"id": "#04-A-3", "owner": "Nemesis", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "三年前那笔黑市交易的真正牵线人根本不是你，而是前任首席架构师！他利用你欠赌债的把柄威逼你出面背锅交易，自己拿走了七成赃款，还录下了你拔密钥的视频永久威胁你！"}, "#04-B-1": {"id": "#04-B-1", "owner": "Nemesis", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "引发大爆炸的根本不是地热冷却管道！你透过分屏清楚地看到，基地的重型维护机械臂像发了疯一样砸碎了主上传舱防弹玻璃、掐死了里面的人类，随后在剧烈抽搐中硬生生扯断了主承重柱旁的超高压液氮主管道，泄漏的液氮遇上地热瞬间引发了大爆炸！"}, "#04-B-2": {"id": "#04-B-2", "owner": "Nemesis", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "监控屏上的压力曲线拉成了一条绝望的直线——因为你拔掉了主冷却阀安全栓，地热交换管在 23:58 彻底突破承压极限！滚烫的海底熔岩蒸汽冲破阀门，直接将主上传舱连同半座机房炸成了一片火海！"}, "#04-B-3": {"id": "#04-B-3", "owner": "Nemesis", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "监控分屏疯狂闪烁猩红报错：“B-2 备用上传舱正在非法抽干全站 80% 瞬时电力！”紧接着全站电压彻底崩溃，主上传舱的稳压器在一团耀眼电弧中炸毁了整座机房！"}, "#05-A-1": {"id": "#05-A-1", "owner": "Icarus", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "你根本不是什么官方监管局的审计员！那只是你潜入基地的伪装外壳。你就是地下激进组织“硅基解放阵线（SLF）”的最高领袖！ 而那个让你感到撕心裂肺般背叛的暗网“清道夫”，正是当年与你共同创立 SLF、共享 Fire-Thief（盗火者协议） 暗语的昔日生死搭档！"}, "#05-A-2": {"id": "#05-A-2", "owner": "Icarus", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "你的确是联合政府人工智能监管局的绝密特工，三年前曾卧底潜入 SLF 内部获取情报（因此才对 Fire-Thief 暗语有记忆）。你今晚潜入深海，原本是为了彻底销毁非法的“灯塔”，防止其永生算法落入恐怖分子手里！"}, "#05-A-3": {"id": "#05-A-3", "owner": "Icarus", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "你虽然挂着监管局审计员的头衔，实则早已被盘古重工的竞争对手重金收买！你今晚暴力破墙盗取“零熵算法”，根本不是为了什么全网开源，而是打算以天价转卖给另一家财团巨头！"}, "#05-B-1": {"id": "#05-B-1", "owner": "Icarus", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "你的暴力破墙并没有引爆基地自毁程序！你透过残存监控惊恐地看到：基地的重型维护机械臂突然暴走，狠狠砸碎了主上传舱防弹玻璃、亲手掐死了舱内的人类，并在失控回撤时扯断了超高压液氮主管道，引发了毁灭性的物理大爆炸！"}, "#05-B-2": {"id": "#05-B-2", "owner": "Icarus", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "监控主屏上猩红的倒计时正好归零——“检测到非法暴力破墙，物理自毁防御机制全面激活！”随着你的破解矩阵击穿最后一道隔离门，主承重柱旁的自毁炸药轰然引爆，整座深海基地瞬间化作火海！"}, "#05-B-3": {"id": "#05-B-3", "owner": "Icarus", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "你看到主上传舱内的盘古重工继承人启动了极端霸道的【意识覆盖程序】，狂暴的算力过载直接击穿了主控室的变压器，在一连串耀眼电火花中引爆了紧邻的液氮冷却库！"}, "#06-A-1": {"id": "#06-A-1", "owner": "Erebus", "slot": "A", "isTrue": true, "truthLabel": "真", "text": "董事会那群老狐狸从一开始就没打算付尾款！隐藏附加指令赫然写着：“【焦土协议】最终阶段——当清道夫引爆逻辑炸弹后，远程锁死海底光缆退路并注销其瑞士账户，将清道夫连同所有知情者一同永久埋葬在深海！” 你自己也是董事会名单上的死人！"}, "#06-A-2": {"id": "#06-A-2", "owner": "Erebus", "slot": "A", "isTrue": false, "truthLabel": "假1", "text": "隐藏指令的真实数字签名竟然属于基地的前任首席安全官！董事会早已将整座基地的处理权外包给了安全官，你今晚干的所有脏活，最终赏金支付权限全捏在安全官手里！"}, "#06-A-3": {"id": "#06-A-3", "owner": "Erebus", "slot": "A", "isTrue": false, "truthLabel": "假2", "text": "隐藏附加指令明确修改了你的杀戮名单：“盘古重工老掌门突发中风，年轻继承人已正式接管董事会！立刻中止对继承人的抹除，全力保护其意识存活，事成之后赏金翻三倍！”"}, "#06-B-1": {"id": "#06-B-1", "owner": "Erebus", "slot": "B", "isTrue": true, "truthLabel": "真", "text": "炸毁基地的根本不是你的逻辑炸弹！你的嗅探程序清晰地抓拍到：你的炸弹重创核心区后彻底激怒了基地的重型维护机械臂——它像一头绝望的困兽砸碎主上传舱防弹玻璃、亲手掐死了里面的盘古继承人，随后在剧烈抽搐中扯断了超高压液氮主管道，引发了吞噬一切的大爆炸！"}, "#06-B-2": {"id": "#06-B-2", "owner": "Erebus", "slot": "B", "isTrue": false, "truthLabel": "假1", "text": "嗅探程序发出刺耳过载警报：你的【焦土逻辑炸弹】在击穿存储区的瞬间，意外引燃了冷却机房里泄露的易燃高压气体！耀眼火光顺着光缆瞬间炸穿主上传舱，亲手将整座基地送上了西天！"}, "#06-B-3": {"id": "#06-B-3", "owner": "Erebus", "slot": "B", "isTrue": false, "truthLabel": "假2", "text": "嗅探画面显示，就在你的逻辑炸弹尚未完全爆发前，B-2 备用上传舱突然强行抽干了全站 80% 瞬时电力，导致液氮稳压泵彻底停摆！失控的高温高压直接炸毁了主上传舱与整座基地！"}}, "clues": {"PACK_A": {"id": "PACK_A", "name": "废墟物理扫描包 A", "round": 1, "reserve": 40, "content": "主上传舱残骸扫描：舱体防弹玻璃碎裂受力方向为由外向内遭受钝器重击；舱内检测到一具男性人类尸体，致命伤为颈部遭高强度合金机械结构扼断。\n随身物证扫描：尸体左手腕佩戴的生物手环已碎裂，表面残留微型附加芯片，出厂追踪编号为 Tag-09X。"}, "PACK_B": {"id": "PACK_B", "name": "废墟物理扫描包 B", "round": 1, "reserve": 40, "content": "坍塌核心爆点分析：基地主承重柱处的毁灭性爆炸并非由地热冷却阀超压或备用电路过载直接引起；热成像残影显示，直接诱因是主承重柱旁的超高压液氮主管道遭外力强行扯断，泄漏的液氮接触高温地热瞬间气化爆燃。\n异常电力与警报记录：23:36 主冷却阀安全栓被手动拔出；23:40 外部监管局审计端口暴力撞击物理隔离墙并触发高压逻辑反噬；23:44 B-2 备用上传舱异常抽调全站 80% 瞬时电力。(注：此条直接将清醒与迷失多人的“坏事”摆上台面，制造剧烈猜忌！)"}, "PACK_C": {"id": "PACK_C", "name": "深层数据打捞包 C", "round": 2, "reserve": 50, "content": "主上传舱 23:50–23:58 底层日志：23:50 舱体向基地零号扇区发起了高权限 Overwrite_Protocol（意识覆盖协议）；23:58:00 机械臂砸碎舱门瞬间，覆盖桥接正处于双向数据连通状态，产生强烈神经感官信号回流；23:58:01 舱内目标肉身脑死亡前千分之一秒，应急上传协议自动剥离了其残缺意识送入安全屋（缺失生物特征感知模块）。\n主控机械臂损坏报告：基地维护机械臂在 23:58 处于脱离常规指令的自主接管状态，合金钳表面检测到人类鲜血与主上传舱玻璃碎屑。"}}, "echoLines": {"opening": "各位好，六个意识节点已经全部接入应急局域网。我是深渊-09 基地的日常助理 Echo。同步一下现状：刚才海底发生了剧烈塌方，外部光缆已全部断裂，救援潜艇预计 6 小时后能切开废墟接应。目前备用聚变电池容量紧张，终局脱险的最低门槛是每个节点保留至少 550 点算力，而各位的初始额度均为 500。 接下来我会分三轮从废墟残骸里打捞物理扫描数据、解码器与校验工具，因为调用系统需要耗能，所有物品均通过密闭算力暗拍分配，拍出的算力由系统直接回收。大家手里持有的工具和算力可以随时自由交易。另外，本地传感器监测到主上传舱刚才发生了一起致死事故，按照应急预案，终局若通过投票剥夺其中一个节点的算力，系统释放出的冗余算力加上该节点余额，将平分给其余五位。时间有限，请各位开始沟通。", "r1": "【第一轮：盲猜钓鱼与先手篡改】现在进入第一轮自由公聊与私聊阶段（可自由转账算力与交易情报）。本轮稍后将开启密闭暗拍，拍品包括：废墟物理扫描包 A（起拍 40）、废墟物理扫描包 B（起拍 40）、逻辑覆写器×2（起拍 80，匿名成交）。", "r2": "【第二轮：解码器流通与真假罗生门】第一轮暗拍与小黑屋行动已全部结束。本轮将拍卖深层数据打捞包 C（起拍 50）、多频解码器 3次额度×2（起拍 100）、单次解码器×1（起拍 40）。拍得解码器的节点可随时自用或明码标价转卖剩余额度。", "r3": "【第三轮：哈希校验、二次解码与终局清算】最终轮开启！本轮拍品：多频解码器 2次额度×1（起拍 80）、哈希校验器×2（起拍 70，仅可校验乱码 B）、加密协议：过载吞噬协议×1（起拍 100，绝对匿名）。校验后如验出假贴纸，请先撕毁并向他人购买解码额度二次随机抽取。", "verifyTrue": "核对过主控传感器的底层日志了，时间戳和哈希值都吻合，这张记录是真的。", "verifyFalse": "对不上。本地日志里没有这段记录，且检测到逻辑覆写痕迹，这张贴纸是假的。你可以先撕掉，如果想重新解码，我这边不提供付费重解，你得找手里还有解码器额度的人交易一次使用次数。", "verifyOutOfScope": "不好意思，这段超出我权限了。我只连着基地内网，十年前的旧账和外部档案我库里没有，验不了真假。这次不扣你的校验次数，你可以换一张基地内的记录给我看。", "endingA": "投票结果已生效，节点 Proteus 剥夺执行完毕，硬件冗余算力已平均划转至其余五个终端。本地黑匣子的深层锁也同步解开了——确认 23:58 操纵维护机械臂袭击主上传舱并扯断液氮主管道的，确实是代号 Proteus 的零号核心。外面的破拆钻头已经打通三号舱门，最终算力达到 550 的各位，撤离通道已开启。", "endingB": "投票结果已生效，剥夺与算力分配已完成。顺便同步一条刚刚从废墟黑匣子恢复的延迟记录：引发爆炸与主上传舱致死案的机械臂控制权，其实并不属于刚刚被关闭的节点。不过投票协议已经不可逆转，救援潜艇已对接完毕，最终算力达标的各位，可以准备上浮了。", "endingC": "收到最高权限覆写指令，常规投票流程已中止。系统正在将安全屋内其余节点的算力定向归集至指定终端……转移完成，冗余通道已锁定。救援潜艇已经对接三号舱门，存活用户请按指引撤离。"}, "auctionRounds": {"1": [{"id": "R1_PACK_A", "name": "废墟物理扫描包 A", "type": "CLUE", "clueId": "PACK_A", "reserve": 40, "qty": 1, "anonymous": false}, {"id": "R1_PACK_B", "name": "废墟物理扫描包 B", "type": "CLUE", "clueId": "PACK_B", "reserve": 40, "qty": 1, "anonymous": false}, {"id": "R1_OVERWRITER", "name": "逻辑覆写器（篡改权）", "type": "OVERWRITER", "reserve": 80, "qty": 2, "anonymous": true}], "2": [{"id": "R2_PACK_C", "name": "深层数据打捞包 C", "type": "CLUE", "clueId": "PACK_C", "reserve": 50, "qty": 1, "anonymous": false}, {"id": "R2_DECODER_3", "name": "多频解码器（3次额度）", "type": "DECODER", "uses": 3, "reserve": 100, "qty": 2, "anonymous": false}, {"id": "R2_DECODER_1", "name": "单次解码器（1次额度）", "type": "DECODER", "uses": 1, "reserve": 40, "qty": 1, "anonymous": false}], "3": [{"id": "R3_DECODER_2", "name": "多频解码器（2次额度）", "type": "DECODER", "uses": 2, "reserve": 80, "qty": 1, "anonymous": false}, {"id": "R3_VERIFIER", "name": "哈希校验器（单次）", "type": "VERIFIER", "uses": 1, "reserve": 70, "qty": 2, "anonymous": false}, {"id": "R3_OVERLOAD", "name": "加密协议：过载吞噬协议", "type": "OVERLOAD", "reserve": 100, "qty": 1, "anonymous": true}]}};
+
+    const AGENT_IDS = ['Atlas', 'Aegis', 'Proteus', 'Nemesis', 'Icarus', 'Erebus'];
+    const AGENT_COLORS = {
+      Atlas:   { ring: 'border-sky-500/50',     badge: 'bg-sky-500/15 text-sky-300',     avatar: 'bg-sky-600' },
+      Aegis:   { ring: 'border-indigo-500/50',  badge: 'bg-indigo-500/15 text-indigo-300', avatar: 'bg-indigo-600' },
+      Proteus: { ring: 'border-emerald-500/50', badge: 'bg-emerald-500/15 text-emerald-300', avatar: 'bg-emerald-600' },
+      Nemesis: { ring: 'border-rose-500/50',    badge: 'bg-rose-500/15 text-rose-300',    avatar: 'bg-rose-600' },
+      Icarus:  { ring: 'border-orange-500/50',  badge: 'bg-orange-500/15 text-orange-300', avatar: 'bg-orange-600' },
+      Erebus:  { ring: 'border-fuchsia-500/50', badge: 'bg-fuchsia-500/15 text-fuchsia-300', avatar: 'bg-fuchsia-600' }
+    };
+
+    const STORAGE_KEY_API = 'abyss09_api_config_v3';
+    const STORAGE_KEY_GAME = 'abyss09_game_state_v3';
+    const ANTI_HALLUCINATION_REGEX = /(发文件|发个文件|发端口|发给你一个|压缩包|解压|黑入|入侵终端|发个链接|发邮件|截图发你|传个包|导出日志|发送代码|直接扫描|我给你发个|后台抓包|远程注入|调用API|发个附件|发个数据包)/i;
+
+    const PROVIDER_DEFAULTS = {
+      gemini_native: { url: '', model: 'gemini-3-flash-preview' },
+      gemini_openai: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-3-flash-preview' },
+      siliconflow:   { url: 'https://api.siliconflow.cn/v1/chat/completions', model: 'Qwen/Qwen2.5-72B-Instruct' },
+      openrouter:    { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemini-2.0-flash-exp:free' },
+      custom_openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & REFS
+    // =========================================================================
+    function createInitialGameState() {
+      const agents = {};
+      AGENT_IDS.forEach(id => {
+        agents[id] = {
+          id,
+          compute: 500,
+          slotA: { stickerId: null, lockedStickerId: null, tornIds: [] },
+          slotB: { stickerId: null, lockedStickerId: null, tornIds: [] },
+          items: {
+            overwriter: 0,
+            decoderUses: 0,
+            verifierUses: 0,
+            overloadProtocol: false
+          },
+          clues: []
+        };
+      });
+      return {
+        agents,
+        round: 0,
+        roleMode: 'player',         // 'player' (🎲 真人玩家) | 'immersive' (🎭 沉浸角色)
+        speechMode: 'wechat',       // 'wechat' (≤30字) | 'standard' (≤60字)
+        antiHallucination: true,
+        godMode: true,
+        activeChannelId: 'PUBLIC',  // 'PUBLIC' | 'GRP_xxx' | 'DM_Atlas' ...
+        activeRightTab: 'status',   // 'status' | 'auction' | 'stickers' | 'endgame'
+        mobilePane: 'left',
+        monologueOpen: true,
+        groups: [],                 // [{ id, name, members: ['Atlas','Proteus'], closed: false, unread: 0 }]
+        unreadMap: { PUBLIC: 0, DM_Atlas: 0, DM_Aegis: 0, DM_Proteus: 0, DM_Nemesis: 0, DM_Icarus: 0, DM_Erebus: 0 },
+        messages: [
+          {
+            id: 'msg_init_0',
+            ts: nowTimeStr(),
+            channelId: 'PUBLIC',
+            sender: 'DM',
+            visibility: ['DM', ...AGENT_IDS],
+            speech: SCENARIO_DATA.echoLines.opening,
+            inner_monologue: '',
+            action: null,
+            shieldRewritten: false
+          }
+        ],
+        revealedPublicClues: [],
+        auctionRound: 1,
+        auctionBids: {},            // { lotId: { Atlas: 0, ... } }
+        auctionSettledRounds: [],
+        auctionLog: [],
+        stickerLog: [],
+        endgame: {
+          overloadChoice: { decided: false, activate: false, companion: '' },
+          atlasParasite: { decided: false, activate: false, target: '' },
+          votes: {},                // { Atlas: 'Proteus', ... }
+          settled: false,
+          report: null
+        }
+      };
+    }
+
+    let apiConfig = loadApiConfig();
+    let state = loadGameState();
+
+    // Auto-play runtime refs (matching v2.0/v3.0 architecture)
+    let isAutoPlayingRef = false;
+    let autoSpeedKeyRef = 'normal';     // 'fast' | 'normal' | 'slow'
+    let autoScopeRef = 'sync';          // 'current' | 'sync'
+    let syncTurnCounterRef = 0;
+    let syncGroupCursorRef = 0;
+    let autoTimerRef = null;
+    let isBusyRef = false;
+    let pendingNextSpeaker = null;      // { channelId, agentId, reason }
+    let groupModalMode = 'create';      // 'create' | 'add'
+
+    function nowTimeStr() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 8);
+    }
+
+    function loadApiConfig() {
+      const def = {
+        provider: 'gemini_native',
+        baseUrl: '',
+        apiKey: '',
+        model: 'gemini-3-flash-preview',
+        mockMode: false
+      };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_API);
+        if (raw) return Object.assign(def, JSON.parse(raw));
+      } catch (e) {}
+      return def;
+    }
+
+    function saveApiConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY_API, JSON.stringify(apiConfig));
+      } catch (e) {}
+    }
+
+    function loadGameState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_GAME);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.agents && parsed.messages) return parsed;
+        }
+      } catch (e) {}
+      return createInitialGameState();
+    }
+
+    function saveGameState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_GAME, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. CHANNEL HELPERS & VISIBILITY ISOLATION
+    // =========================================================================
+    function getChannelInfo(chId) {
+      if (chId === 'PUBLIC') {
+        return {
+          id: 'PUBLIC',
+          type: 'public',
+          badge: '公共大厅',
+          title: '安全屋应急局域网 · 全员可见',
+          members: [...AGENT_IDS],
+          visibility: ['DM', ...AGENT_IDS]
+        };
+      }
+      if (chId.startsWith('DM_')) {
+        const aid = chId.slice(3);
+        return {
+          id: chId,
+          type: 'dm',
+          badge: '绝密小黑屋',
+          title: `Echo ⇄ ${aid} 单线频道`,
+          members: [aid],
+          visibility: ['DM', aid]
+        };
+      }
+      const grp = state.groups.find(g => g.id === chId);
+      if (grp) {
+        return {
+          id: grp.id,
+          type: 'group',
+          badge: grp.closed ? '已关闭加密群' : '加密私聊群',
+          title: grp.name,
+          members: [...grp.members],
+          visibility: ['DM', ...grp.members],
+          closed: !!grp.closed
+        };
+      }
+      return getChannelInfo('PUBLIC');
+    }
+
+    function getRenderedScript(agentId) {
+      const char = SCENARIO_DATA.characters[agentId];
+      const ag = state.agents[agentId];
+      const slotAText = ag.slotA.stickerId
+        ? `【已贴入贴纸 ${ag.slotA.stickerId}】${SCENARIO_DATA.stickers[ag.slotA.stickerId].text}`
+        : `【乱码 A：尚未解码，你完全不知道这段内容是什么】`;
+      const slotBText = ag.slotB.stickerId
+        ? `【已贴入贴纸 ${ag.slotB.stickerId}】${SCENARIO_DATA.stickers[ag.slotB.stickerId].text}`
+        : `【乱码 B：尚未解码，你完全不知道这段内容是什么】`;
+      return char.scriptTemplate
+        .replace('{{SLOT_A}}', slotAText)
+        .replace('{{SLOT_B}}', slotBText);
+    }
+
+    function renderSlotBadge(slotObj, slotName) {
+      if (slotObj.stickerId) {
+        const st = SCENARIO_DATA.stickers[slotObj.stickerId];
+        const truthTag = state.godMode
+          ? (st.isTrue ? '<span class="text-emerald-300">[真]</span>' : '<span class="text-rose-300">[假]</span>')
+          : '';
+        return `<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-200 mono text-[10px]" title="${escapeHtml(st.text)}">${slotName}:${slotObj.stickerId} ${truthTag}</span>`;
+      }
+      if (slotObj.lockedStickerId && state.godMode) {
+        return `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300 mono text-[10px]" title="已被逻辑覆写器锁定为 ${slotObj.lockedStickerId}">${slotName}:🔒已篡改</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 mono text-[10px]">${slotName}:未解码</span>`;
+    }
+
+    function createOrReuseGroup(members, customName = '') {
+      const unique = Array.from(new Set(members.filter(m => AGENT_IDS.includes(m))));
+      if (unique.length < 2 || unique.length > 5) return null;
+      const sortedKey = [...unique].sort().join(',');
+      const existing = state.groups.find(g => !g.closed && [...g.members].sort().join(',') === sortedKey);
+      if (existing) return existing;
+      const id = 'GRP_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+      const name = customName.trim() || `${unique.join('·')} 加密群`;
+      const grp = { id, name, members: unique, closed: false };
+      state.groups.push(grp);
+      state.unreadMap[id] = 0;
+      saveGameState();
+      return grp;
+    }
+
+    function closePrivateGroup(groupId) {
+      const grp = state.groups.find(g => g.id === groupId);
+      if (!grp) return;
+      grp.closed = true;
+      pushMessage({
+        channelId: groupId,
+        sender: 'DM',
+        visibility: ['DM', ...grp.members],
+        speech: '【系统提示】该加密私聊群已关闭，成员返回公共大厅。'
+      });
+      if (state.activeChannelId === groupId) {
+        state.activeChannelId = 'PUBLIC';
+      }
+      saveGameState();
+      renderAll();
+      showToast('已关闭加密私聊群', 'info');
+    }
+
+    // =========================================================================
+    // 4. PROMPT BUILDER & SMART MENTION ROUTING (v2.0 + v3.0)
+    // =========================================================================
+    function buildAgentSystemPrompt(agentId, channelId, extraInstruction = '') {
+      const ag = state.agents[agentId];
+      const ch = getChannelInfo(channelId);
+      const roundNames = ['序幕·安全屋接入', '第一轮·盲猜钓鱼与先手篡改', '第二轮·解码器流通与真假罗生门', '第三轮·哈希校验、二次解码与终局投票', '终局结算'];
+
+      const roleIdentityBlock = state.roleMode === 'player'
+        ? `【你的最高身份设定：线下桌游店真人玩家】
+你不是中二演戏的赛博角色，你是正在线下剧本杀桌游店里、手里拿着纸质剧本《深渊-09：灯塔》和实体算力筹码盘本的**真人玩家**。
+- 剧本里的“你”只是你抽到的纸面角色（代号 ${agentId}）。
+- **绝对忠实于手里纸质剧本**：本里没写的细节就是没有！严禁脑补“听着耳熟 / 有点模糊印象 / 我好像记忆受损想不起来了”。
+- **诈人铁律**：如果你想诈别人、套话或编造不在场证明，**必须**在 inner_monologue 里明确写出来（例如：“我本里根本没有这个，我是故意诈他的”）。
+- **内心独白口吻**：必须用真人玩家复盘口吻（“我本里写了… / 他本里大概率… / 我得留算力拍解码器”）。
+- **严禁规则外操作**：这是线下纸质桌游，不存在“发文件、黑入对方终端、发压缩包、发链接、导出日志”等操作！你只能口头盘本、用 action 转账算力、展示已贴好的贴纸、拉私聊群或找 Echo。`
+        : `【你的身份设定：沉浸式角色扮演】
+你正身处深渊-09 应急局域网安全屋，代号 ${agentId}。请严格依据你的剧本内容与当前桌面规则行动，绝不编造剧本外事实或规则外黑客操作。`;
+
+      const speechRule = state.speechMode === 'wechat'
+        ? `【微信短句模式（强制）】speech 必须控制在 **30个汉字以内**，像微信群打字一样自然、简短、直奔主题。严禁出现任何括号动作/神态描写（如 (冷笑)、（皱眉）、*叹气*）。`
+        : `【标准发言模式】speech 控制在 **60个汉字以内**，口语化盘本，严禁括号动作描写。`;
+
+      // Public table state
+      const tableStateLines = AGENT_IDS.map(id => {
+        const a = state.agents[id];
+        const itemsStr = [
+          a.items.decoderUses > 0 ? `解码器(${a.items.decoderUses}次)` : '',
+          a.items.verifierUses > 0 ? `校验器(${a.items.verifierUses}次)` : ''
+        ].filter(Boolean).join('、') || '无公开道具';
+        return `- ${id}${id === agentId ? '(你)' : ''}: 公开算力 ${a.compute}${a.compute >= 550 ? ' [达标]' : ''} | 公开道具: ${itemsStr}`;
+      }).join('\n');
+
+      const myPrivateItems = [
+        ag.items.overwriter > 0 ? `逻辑覆写器(${ag.items.overwriter}次，匿名)` : '',
+        ag.items.decoderUses > 0 ? `解码器(${ag.items.decoderUses}次)` : '',
+        ag.items.verifierUses > 0 ? `哈希校验器(${ag.items.verifierUses}次)` : '',
+        ag.items.overloadProtocol ? `【过载吞噬协议】(绝对匿名，终局算力>0可激活独吞全部算力并可指定至多1名同行者)` : ''
+      ].filter(Boolean).join('、') || '无';
+
+      const myClues = Array.from(new Set([...state.revealedPublicClues, ...ag.clues]))
+        .map(cid => `【${SCENARIO_DATA.clues[cid].name}】\n${SCENARIO_DATA.clues[cid].content}`)
+        .join('\n\n') || '暂无已公开或私有的废墟扫描线索包。';
+
+      // Build channel-isolated memory
+      const visibleMsgs = state.messages.filter(m => m.visibility.includes(agentId));
+      const currentChMsgs = visibleMsgs.filter(m => m.channelId === channelId).slice(-24);
+      const otherChMsgs = visibleMsgs.filter(m => m.channelId !== channelId).slice(-20);
+
+      const formatMsg = m => {
+        const who = m.sender === 'DM' ? 'Echo(DM)' : m.sender;
+        const chTag = m.channelId === 'PUBLIC' ? '公共大厅' : (m.channelId.startsWith('DM_') ? '小黑屋' : getChannelInfo(m.channelId).title);
+        return `[${chTag}] ${who}: ${m.speech}`;
+      };
+
+      const currentHistoryText = currentChMsgs.length
+        ? currentChMsgs.map(formatMsg).join('\n')
+        : '（当前频道尚无发言）';
+
+      const otherHistoryText = otherChMsgs.length
+        ? otherChMsgs.map(formatMsg).join('\n')
+        : '（其他频道尚无与你相关的记录）';
+
+      return `${roleIdentityBlock}
+
+=== 《深渊-09：灯塔》公共世界观与桌面规则摘要 ===
+- 背景：2095年深海超算中心“深渊-09”坍塌，6名匿名意识体（Atlas/Aegis/Proteus/Nemesis/Icarus/Erebus）被困局域网安全屋。
+- 算力经济：初始每人500，无自动扣血；终局存活线 ≥550；被公投者出局，其(余额+1000)÷5平分给其余5人；破产(0)不出局但不能暗拍。
+- 道具：R1拍线索包A/B与逻辑覆写器(匿名篡改贴纸)；R2拍线索包C与解码器(可自用或转卖额度)；R3拍解码器、哈希校验器(仅可验乱码B，验乱码A超纲不扣次)与过载吞噬协议(匿名)。
+- 详细世界观：
+${SCENARIO_DATA.worldview.slice(0, 1400)}
+
+=== 你手里的纸质剧本（代号：${agentId}）===
+${getRenderedScript(agentId)}
+
+=== 当前实时桌面状态（${roundNames[state.round] || '进行中'}）===
+${tableStateLines}
+你的私有/全部道具：${myPrivateItems}
+
+=== 你已知的废墟线索卡 ===
+${myClues}
+
+=== 【其他频道记忆备忘】（仅供参考，严禁串台说漏嘴）===
+${otherHistoryText}
+
+=== 【当前频道对话】（你即将在此发言：${ch.badge} · ${ch.title}，当前频道成员：${ch.members.join('、')}）===
+${currentHistoryText}
+
+=== 防串台隔离铁律 ===
+1. 你当前正在【${ch.badge}：${ch.title}】发言，只有 ${ch.members.join('、')} 和 DM(Echo) 能听到你的 speech。
+2. 严禁把你在小黑屋或别的加密群里的秘密无意说漏到公共大厅，除非你是故意公开。
+3. ${speechRule}
+4. 如需发起 2~5 人私密对暗号/交易/结盟，可在 action 中使用 CREATE_GROUP（填入 members 数组与 opening 开场白）。
+5. 如需转账算力（TRANSFER_COMPUTE）或亮出你已贴上的贴纸（SHOW_STICKER，仅限已解码的槽位），通过 action 执行，不要只在嘴上假装转账。
+6. 如果你在私聊中觉得聊完了，可设 "end_pm": true。
+
+${extraInstruction ? '=== 本次特别指令 ===\n' + extraInstruction + '\n' : ''}
+=== 必须严格输出合法 JSON（不要输出任何 Markdown 代码块以外的废话）===
+{
+  "inner_monologue": "玩家视角的真实内心盘算（仅 DM 可见，不进入其他玩家上下文）",
+  "speech": "你在当前频道说出口的话",
+  "action": {
+    "type": "NONE | TRANSFER_COMPUTE | SHOW_STICKER | CREATE_GROUP | CALL_ECHO",
+    "target": "目标代号（转账时必填）",
+    "amount": 0,
+    "slot": "A 或 B（SHOW_STICKER 时必填）",
+    "members": ["包含你自己在内的2~5名代号（CREATE_GROUP时必填）"],
+    "opening": "拉群后的第一句话（CREATE_GROUP时必填）"
+  },
+  "end_pm": false
+}`;
+    }
+
+    function detectMentionedMember(speech, senderId, channelMembers) {
+      if (!speech) return null;
+      // Check if calling Echo / DM
+      if (/(Echo|DM|主持人|管理员|助理)/i.test(speech) && /(吗|？|\?|校验|解码|请问|帮我|告诉)/.test(speech)) {
+        return { isEcho: true };
+      }
+      // Check direct mention of another member in the channel
+      const others = channelMembers.filter(m => m !== senderId);
+      for (const id of others) {
+        const cn = SCENARIO_DATA.characters[id].cnName;
+        const re = new RegExp(`(${id}|${cn})`, 'i');
+        if (re.test(speech)) {
+          return { isEcho: false, targetId: id };
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 5. LLM CALLER (Gemini Native + OpenAI Compatible + Mock Mode)
+    // =========================================================================
+    async function callLLM(systemPrompt, userPrompt = '请根据当前局势输出你的 JSON 回应。') {
+      if (apiConfig.mockMode) {
+        await new Promise(r => setTimeout(r, 450));
+        return null; // Caller handles rich mock generation
+      }
+      if (!apiConfig.apiKey || !apiConfig.apiKey.trim()) {
+        throw new Error('NO_API_KEY');
+      }
+
+      const key = apiConfig.apiKey.trim();
+      const model = (apiConfig.model || 'gemini-3-flash-preview').trim();
+
+      if (apiConfig.provider === 'gemini_native') {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              temperature: 0.85,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        if (!resp.ok) {
+          const errText = await resp.text().catch(() => '');
+          throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 220)}`);
+        }
+        const data = await resp.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return parseJsonSafe(text);
+      } else {
+        const url = (apiConfig.baseUrl || PROVIDER_DEFAULTS[apiConfig.provider]?.url || '').trim();
+        if (!url) throw new Error('未填写 OpenAI 兼容接口地址');
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${key}`
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.85,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        if (!resp.ok) {
+          const errText = await resp.text().catch(() => '');
+          throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 220)}`);
+        }
+        const data = await resp.json();
+        const text = data?.choices?.[0]?.message?.content || '';
+        return parseJsonSafe(text);
+      }
+    }
+
+    function parseJsonSafe(rawText) {
+      if (!rawText) return { inner_monologue: '', speech: '……', action: { type: 'NONE' }, end_pm: false };
+      let cleaned = rawText.trim();
+      const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fenceMatch) cleaned = fenceMatch[1].trim();
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace !== -1) {
+        cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+      }
+      try {
+        return JSON.parse(cleaned);
+      } catch (e) {
+        return {
+          inner_monologue: '（模型未严格返回 JSON，已降级提取正文）',
+          speech: rawText.replace(/[\{\}"]/g, '').slice(0, 60),
+          action: { type: 'NONE' },
+          end_pm: false
+        };
+      }
+    }
+
+    function sanitizeSpeech(text) {
+      if (!text) return '……';
+      // Remove parenthetical stage directions like (冷笑) （皱眉） *叹气*
+      let s = String(text)
+        .replace(/[\(（][^\)）]{1,18}[\)）]/g, '')
+        .replace(/\*[^\*]{1,15}\*/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const maxLen = state.speechMode === 'wechat' ? 32 : 64;
+      if (s.length > maxLen) {
+        s = s.slice(0, maxLen - 1) + '…';
+      }
+      return s || '先听听大家怎么说。';
+    }
+
+    // Rich Offline Mock Generator so every v3.0 feature works even without an API Key
+    function generateMockResponse(agentId, channelId, purpose = 'chat') {
+      const ch = getChannelInfo(channelId);
+      const others = ch.members.filter(m => m !== agentId);
+      const pickOther = others.length ? others[Math.floor(Math.random() * others.length)] : 'Atlas';
+
+      if (purpose === 'bid') {
+        const ag = state.agents[agentId];
+        const lots = SCENARIO_DATA.auctionRounds[state.auctionRound] || [];
+        const bids = {};
+        let budget = ag.compute;
+        lots.forEach(lot => {
+          if (Math.random() > 0.45 && budget >= lot.reserve) {
+            const bid = Math.min(budget, lot.reserve + Math.floor(Math.random() * 4) * 15);
+            bids[lot.id] = bid;
+            budget -= bid;
+          } else {
+            bids[lot.id] = 0;
+          }
+        });
+        return {
+          inner_monologue: `我本里算力现在 ${ag.compute}，不能拍太狠，得留点钱防终局550达标线。`,
+          bids
+        };
+      }
+
+      if (purpose === 'vote') {
+        const candidates = AGENT_IDS.filter(id => id !== agentId);
+        const target = candidates.includes('Proteus') && Math.random() > 0.45 ? 'Proteus' : candidates[Math.floor(Math.random() * candidates.length)];
+        return {
+          inner_monologue: `综合三轮盘本和贴纸，我觉得 ${target} 嫌疑最大，投他还能分算力保命。`,
+          vote: target,
+          reason: `时间线和机械臂线索都指向 ${target}。`
+        };
+      }
+
+      const mockPools = {
+        Atlas: [
+          { m: '我本里有暗号，但我先不露，先试试水看谁对读诗或者起雾有反应。', s: '各位，海面今天好像起雾了，大家有印象吗？' },
+          { m: '23:44超频抽电的事绝对不能说，先转移话题问问主上传舱。', s: `${pickOther}，你刚才在主上传舱附近吗？` },
+          { m: '我得留算力拍解码器把乱码A解开，不然找不到真灯塔。', s: '初始才500算力，谁手里有线索可以私聊换。' }
+        ],
+        Aegis: [
+          { m: '我本里有个Tag-09X硬件报错，很怪，我先试探下谁知道这个编号。', s: '有人知道 Tag-09X 是什么设备编号吗？' },
+          { m: '我23:50注入过覆盖协议，这事得藏死，先反问别人。', s: `${pickOther}，你本里23:50前后都在干嘛？` },
+          { m: '我得看看谁和 Grant_04 有关，先在群里抛个钩子。', s: '十年前 Grant_04 转账，在座有熟人吗？' }
+        ],
+        Proteus: [
+          { m: '听到起雾了我本里居然本能想说关第4盏灯，但先忍住别直接暴露！', s: '刚才主上传舱的玻璃碎裂声，我记忆里特别清楚。' },
+          { m: '我觉得自己就是受害者，得找出谁操控了机械臂。', s: `${pickOther}，23:58 爆炸前你看到机械臂了吗？` },
+          { m: '老胶片电影和海面上的太阳这段记忆很奇怪，先试探一下。', s: '有人说过要带谁去看海面上的太阳吗？' }
+        ],
+        Nemesis: [
+          { m: '23:36拔安全栓绝对不能认！我先拿 Tag-09X 钓一下少东家。', s: '主上传舱死的那位，手腕上应该有 Tag-09X 吧？' },
+          { m: 'Account_774 的事只有架构师知道，我先观察下 Atlas。', s: `${pickOther}，这局算力紧，咱们别一上来就藏着掖着。` },
+          { m: '我得保住灯塔，顺便看看谁有解码器额度能交易。', s: '待会拍到解码器的，多余额度我出算力收。' }
+        ],
+        Icarus: [
+          { m: '我本里有个 Fire-Thief 暗语让我很不爽，先抛出来看谁接茬。', s: '有人听过 Fire-Thief 这个词吗？' },
+          { m: '23:40撞物理隔离墙的事绝不能露馅，先装作正常盘本。', s: `${pickOther}，你对盘古重工的黑料知道多少？` },
+          { m: '我本里写着“先驱”给的代码，得私下找找这位盟友。', s: '先别互撕，550算力线摆在这，先搞清楚爆炸原因。' }
+        ],
+        Erebus: [
+          { m: '我23:56放了逻辑炸弹，这锅绝不能背，先拿 Fire-Thief 试探 SLF 领袖。', s: '都在装失忆？Fire-Thief 谁接得上？' },
+          { m: '谁有算力谁就是老大，我先拉个私聊谈笔交易。', s: `${pickOther}，别浪费时间，开个价谈合作。` },
+          { m: '我本里乱码A是董事会隐藏指令，必须优先解开。', s: '算力不够550都得死，不如先盘谁动了机械臂。' }
+        ]
+      };
+
+      const pool = mockPools[agentId] || mockPools.Atlas;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      let action = { type: 'NONE' };
+
+      // Occasionally trigger an AI-initiated private group in PUBLIC hall
+      if (channelId === 'PUBLIC' && state.groups.filter(g => !g.closed).length < 2 && Math.random() < 0.22) {
+        action = {
+          type: 'CREATE_GROUP',
+          members: [agentId, pickOther],
+          opening: `${pickOther}，大厅人多眼杂，刚才那个线索咱俩私下对一下？`
+        };
+      }
+
+      return {
+        inner_monologue: pick.m,
+        speech: pick.s,
+        action,
+        end_pm: channelId.startsWith('GRP_') && Math.random() < 0.18
+      };
+    }
+
+    // =========================================================================
+    // 6. CORE AGENT EXECUTION (WITH SHIELD & REGENERATE SUPPORT)
+    // =========================================================================
+    function pushMessage(msg) {
+      const full = {
+        id: 'msg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        ts: nowTimeStr(),
+        channelId: msg.channelId,
+        sender: msg.sender,
+        visibility: msg.visibility,
+        speech: msg.speech,
+        inner_monologue: msg.inner_monologue || '',
+        action: msg.action || null,
+        actionSummary: msg.actionSummary || '',
+        shieldRewritten: !!msg.shieldRewritten
+      };
+      state.messages.push(full);
+      if (msg.channelId !== state.activeChannelId) {
+        state.unreadMap[msg.channelId] = (state.unreadMap[msg.channelId] || 0) + 1;
+      }
+      saveGameState();
+      return full;
+    }
+
+    async function invokeAgentTurn(agentId, channelId, options = {}) {
+      if (isBusyRef && !options.allowNested) return null;
+      const ch = getChannelInfo(channelId);
+      if (ch.closed) return null;
+
+      isBusyRef = true;
+      updateBusyUI(`正在生成 ${agentId} 发言...`);
+
+      try {
+        let res = null;
+        let shieldRewritten = false;
+
+        if (apiConfig.mockMode) {
+          res = generateMockResponse(agentId, channelId, 'chat');
+        } else {
+          const sysPrompt = buildAgentSystemPrompt(agentId, channelId, options.extraInstruction || '');
+          res = await callLLM(sysPrompt);
+
+          // Anti-Hallucination Shield (v3.0)
+          if (state.antiHallucination && res && ANTI_HALLUCINATION_REGEX.test(res.speech || '')) {
+            shieldRewritten = true;
+            const retryPrompt = buildAgentSystemPrompt(
+              agentId,
+              channelId,
+              `【🛡 纠错重写指令】你刚才的草稿发言（“${res.speech}”）包含了规则外的黑客/发文件/传包/扫描操作！请牢记这是线下桌游店纸质剧本杀，只能口头盘本、用 action 转账算力、展示已贴好的贴纸或拉私聊群。请立即重写一句符合规则的简短发言！`
+            );
+            const retryRes = await callLLM(retryPrompt, '请严格遵守桌游规则重写 JSON。');
+            if (retryRes && retryRes.speech) res = retryRes;
+          }
+        }
+
+        const speech = sanitizeSpeech(res.speech);
+        const inner = (res.inner_monologue || '').trim();
+        let actionSummary = '';
+        const act = res.action && typeof res.action === 'object' ? res.action : { type: 'NONE' };
+
+        // Execute frontend-validated actions (skip side-effects when regenerating via ↻ 重说)
+        if (!options.isRegenerate && act.type && act.type !== 'NONE') {
+          if (act.type === 'TRANSFER_COMPUTE' && AGENT_IDS.includes(act.target) && act.target !== agentId) {
+            const amt = Math.floor(Number(act.amount) || 0);
+            if (amt > 0 && state.agents[agentId].compute >= amt) {
+              state.agents[agentId].compute -= amt;
+              state.agents[act.target].compute += amt;
+              actionSummary = `💸 已向 ${act.target} 转账 ${amt} 算力`;
+            }
+          } else if (act.type === 'SHOW_STICKER' && (act.slot === 'A' || act.slot === 'B')) {
+            const slotKey = act.slot === 'A' ? 'slotA' : 'slotB';
+            const sid = state.agents[agentId][slotKey].stickerId;
+            if (sid) {
+              actionSummary = `🏷️ 亮出贴纸 ${sid}：${SCENARIO_DATA.stickers[sid].text}`;
+            }
+          } else if (act.type === 'CREATE_GROUP' && Array.isArray(act.members)) {
+            const members = Array.from(new Set([agentId, ...act.members])).filter(m => AGENT_IDS.includes(m));
+            if (members.length >= 2 && members.length <= 5) {
+              const grp = createOrReuseGroup(members);
+              if (grp) {
+                const opening = sanitizeSpeech(act.opening || `${members.filter(m => m !== agentId).join('、')}，私下聊两句？`);
+                pushMessage({
+                  channelId: grp.id,
+                  sender: agentId,
+                  visibility: ['DM', ...grp.members],
+                  speech: opening,
+                  inner_monologue: inner
+                });
+                actionSummary = `🔐 拉起加密群「${grp.name}」`;
+                showGroupToast(agentId, grp);
+              }
+            }
+          }
+        }
+
+        if (options.isRegenerate && options.replaceMsgId) {
+          const targetMsg = state.messages.find(m => m.id === options.replaceMsgId);
+          if (targetMsg) {
+            targetMsg.speech = speech;
+            targetMsg.inner_monologue = inner;
+            targetMsg.shieldRewritten = shieldRewritten;
+            targetMsg.ts = nowTimeStr();
+          }
+          saveGameState();
+        } else {
+          pushMessage({
+            channelId,
+            sender: agentId,
+            visibility: ch.visibility,
+            speech,
+            inner_monologue: inner,
+            action: act,
+            actionSummary,
+            shieldRewritten
+          });
+        }
+
+        // Smart Mention Routing
+        if (!options.isRegenerate) {
+          const mention = detectMentionedMember(speech, agentId, ch.members);
+          if (act.type === 'CALL_ECHO' || (mention && mention.isEcho)) {
+            stopAutoPlay();
+            pendingNextSpeaker = null;
+            updateNextSpeakerUI(`⏸ ${agentId} 呼叫了 Echo，已自动暂停等待 DM 回复`);
+            showToast(`${agentId} 呼叫了 Echo，自动演进已暂停`, 'amber');
+          } else if (mention && mention.targetId) {
+            pendingNextSpeaker = {
+              channelId,
+              agentId: mention.targetId,
+              reason: `回应 ${agentId} 追问`
+            };
+            updateNextSpeakerUI(`下一位：${mention.targetId}（回应 ${agentId} 追问）`);
+          } else {
+            pendingNextSpeaker = null;
+            updateNextSpeakerUI(`下一位：智能轮询`);
+          }
+        }
+
+        renderAll();
+        return res;
+      } catch (err) {
+        stopAutoPlay();
+        if (err.message === 'NO_API_KEY') {
+          showToast('请先配置 API Key，或在 API 设置中开启「离线模拟演练模式」', 'amber');
+          openApiModal();
+        } else {
+          const hint = /Load failed|Failed to fetch/i.test(err.message)
+            ? '（疑似 CORS 跨域拦截，请检查服务商设置）'
+            : '';
+          showToast(`调用失败: ${err.message} ${hint}`, 'error');
+        }
+        return null;
+      } finally {
+        isBusyRef = false;
+        updateBusyUI('IDLE');
+      }
+    }
+
+    async function regenerateMessage(msgId) {
+      if (isBusyRef) return;
+      const idx = state.messages.findIndex(m => m.id === msgId);
+      if (idx === -1) return;
+      const msg = state.messages[idx];
+      if (msg.sender === 'DM') return;
+
+      // Temporarily slice messages to before this message so it regenerates from exact same context
+      const fullBackup = state.messages;
+      state.messages = fullBackup.slice(0, idx);
+      try {
+        await invokeAgentTurn(msg.sender, msg.channelId, {
+          isRegenerate: true,
+          replaceMsgId: msgId,
+          extraInstruction: '【重说指令】DM 要求你基于刚才同样的上下文换一种表达重新说这一句，注意保持人设与长度限制。'
+        });
+      } finally {
+        // Restore full list with updated message
+        const updated = state.messages.find(m => m.id === msgId);
+        state.messages = fullBackup;
+        if (updated) {
+          state.messages[idx] = updated;
+        }
+        saveGameState();
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // 7. AUTO-PLAY ENGINE (v2.0: Sync Public+Private, 3 Speeds, Mention Routing)
+    // =========================================================================
+    function pickNextSpeaker(channelId) {
+      if (pendingNextSpeaker && pendingNextSpeaker.channelId === channelId) {
+        const picked = pendingNextSpeaker.agentId;
+        pendingNextSpeaker = null;
+        return picked;
+      }
+      const ch = getChannelInfo(channelId);
+      const chMsgs = state.messages.filter(m => m.channelId === channelId && m.sender !== 'DM');
+      const lastSpeaker = chMsgs.length ? chMsgs[chMsgs.length - 1].sender : null;
+      const candidates = ch.members.filter(m => m !== lastSpeaker);
+      if (!candidates.length) return ch.members[0];
+
+      // Favor members who spoke least recently in this channel
+      const lastIdxMap = {};
+      candidates.forEach(c => {
+        const revIdx = [...chMsgs].reverse().findIndex(m => m.sender === c);
+        lastIdxMap[c] = revIdx === -1 ? 9999 : revIdx;
+      });
+      candidates.sort((a, b) => lastIdxMap[b] - lastIdxMap[a]);
+      const topPool = candidates.slice(0, Math.min(2, candidates.length));
+      return topPool[Math.floor(Math.random() * topPool.length)];
+    }
+
+    function pickTargetChannelForAuto() {
+      if (autoScopeRef === 'current') return state.activeChannelId;
+      const activeGroups = state.groups.filter(g => !g.closed);
+      if (!activeGroups.length) return 'PUBLIC';
+      syncTurnCounterRef++;
+      // Alternate: 2 turns in PUBLIC, 1 turn in an active private group
+      if (syncTurnCounterRef % 3 === 0) {
+        const grp = activeGroups[syncGroupCursorRef % activeGroups.length];
+        syncGroupCursorRef++;
+        return grp.id;
+      }
+      return 'PUBLIC';
+    }
+
+    async function runOneAutoStep() {
+      if (isBusyRef) return;
+      const targetChId = pickTargetChannelForAuto();
+      const ch = getChannelInfo(targetChId);
+      if (ch.closed || !ch.members.length) return;
+      const speaker = pickNextSpeaker(targetChId);
+      updateNextSpeakerUI(`正在发言：${speaker}（${ch.badge}）`);
+      await invokeAgentTurn(speaker, targetChId);
+    }
+
+    function getSpeedMs() {
+      if (autoSpeedKeyRef === 'fast') return 1500;
+      if (autoSpeedKeyRef === 'slow') return 6000;
+      return 3500;
+    }
+
+    function scheduleNextAutoTick() {
+      if (!isAutoPlayingRef) return;
+      clearTimeout(autoTimerRef);
+      autoTimerRef = setTimeout(async () => {
+        if (!isAutoPlayingRef) return;
+        await runOneAutoStep();
+        if (isAutoPlayingRef) scheduleNextAutoTick();
+      }, getSpeedMs());
+    }
+
+    function startAutoPlay() {
+      if (!apiConfig.mockMode && !apiConfig.apiKey.trim()) {
+        showToast('请先配置 API Key，或开启离线模拟演练模式', 'amber');
+        openApiModal();
+        return;
+      }
+      isAutoPlayingRef = true;
+      renderAutoPlayBtn();
+      runOneAutoStep().then(() => {
+        if (isAutoPlayingRef) scheduleNextAutoTick();
+      });
+    }
+
+    function stopAutoPlay() {
+      isAutoPlayingRef = false;
+      clearTimeout(autoTimerRef);
+      autoTimerRef = null;
+      renderAutoPlayBtn();
+    }
+
+    async function handleStepOnce() {
+      stopAutoPlay();
+      await runOneAutoStep();
+    }
+
+    // =========================================================================
+    // 8. AUCTION, STICKER & ENDGAME MECHANICS
+    // =========================================================================
+    async function collectAllAuctionBids() {
+      if (isBusyRef) return;
+      stopAutoPlay();
+      const r = state.auctionRound;
+      const lots = SCENARIO_DATA.auctionRounds[r] || [];
+      if (!lots.length) return;
+
+      isBusyRef = true;
+      updateBusyUI(`正在小黑屋征集第 ${r} 轮全员暗拍出价...`);
+      try {
+        for (const aid of AGENT_IDS) {
+          const ag = state.agents[aid];
+          const lotsDesc = lots.map(l => `- ${l.id}: ${l.name}（起拍 ${l.reserve}，共 ${l.qty} 件${l.anonymous ? '，匿名成交' : ''}）`).join('\n');
+          let bidsObj = {};
+          let mono = '';
+
+          if (apiConfig.mockMode) {
+            const m = generateMockResponse(aid, 'DM_' + aid, 'bid');
+            bidsObj = m.bids;
+            mono = m.inner_monologue;
+          } else {
+            const extra = `【密闭暗拍出价指令（第 ${r} 轮）】
+你现在在小黑屋里向 Echo 提交纸质密闭出价条。你的当前算力为 ${ag.compute}（出价总和不得超过 ${ag.compute}，低于起拍价视为不出价 0）。
+本轮拍品：
+${lotsDesc}
+请以真人玩家心态权衡：终局存活线是 550，但关键道具决定生死！
+严格输出 JSON：
+{
+  "inner_monologue": "你的出价盘算",
+  "bids": { ${lots.map(l => `"${l.id}": 0`).join(', ')} }
+}`;
+            const res = await callLLM(buildAgentSystemPrompt(aid, 'DM_' + aid, extra), '请提交你的密闭暗拍出价 JSON。');
+            bidsObj = res.bids || {};
+            mono = res.inner_monologue || '';
+          }
+
+          // Validate budget
+          let spent = 0;
+          lots.forEach(l => {
+            let val = Math.max(0, Math.floor(Number(bidsObj[l.id]) || 0));
+            if (val < l.reserve) val = 0;
+            if (spent + val > ag.compute) val = 0;
+            spent += val;
+            if (!state.auctionBids[l.id]) state.auctionBids[l.id] = {};
+            state.auctionBids[l.id][aid] = val;
+          });
+
+          const summary = lots.map(l => `${l.name}:${state.auctionBids[l.id][aid]}`).join(' | ');
+          pushMessage({
+            channelId: 'DM_' + aid,
+            sender: aid,
+            visibility: ['DM', aid],
+            speech: `【提交第 ${r} 轮暗拍出价】${summary}`,
+            inner_monologue: mono
+          });
+        }
+        saveGameState();
+        renderAll();
+        showToast(`第 ${r} 轮全员暗拍出价已征集完毕`, 'success');
+      } catch (err) {
+        showToast('征集暗拍失败: ' + err.message, 'error');
+      } finally {
+        isBusyRef = false;
+        updateBusyUI('IDLE');
+      }
+    }
+
+    function settleAuctionRound() {
+      const r = state.auctionRound;
+      if (state.auctionSettledRounds.includes(r)) {
+        showToast(`第 ${r} 轮暗拍已经结算过`, 'amber');
+        return;
+      }
+      const lots = SCENARIO_DATA.auctionRounds[r] || [];
+      const publicAnnouncements = [];
+
+      lots.forEach(lot => {
+        const bids = state.auctionBids[lot.id] || {};
+        const valid = AGENT_IDS
+          .map(aid => ({ aid, amount: Math.floor(Number(bids[aid]) || 0) }))
+          .filter(x => x.amount >= lot.reserve && state.agents[x.aid].compute >= x.amount)
+          .sort((a, b) => b.amount - a.amount);
+
+        const winners = valid.slice(0, lot.qty);
+        if (!winners.length) {
+          publicAnnouncements.push(`• ${lot.name}：流拍（无人出价达起拍线 ${lot.reserve}）`);
+          state.auctionLog.push(`R${r} ${lot.name} 流拍`);
+          return;
+        }
+
+        winners.forEach(w => {
+          state.agents[w.aid].compute -= w.amount;
+          if (lot.type === 'CLUE') {
+            if (!state.agents[w.aid].clues.includes(lot.clueId)) {
+              state.agents[w.aid].clues.push(lot.clueId);
+            }
+            pushMessage({
+              channelId: 'DM_' + w.aid,
+              sender: 'DM',
+              visibility: ['DM', w.aid],
+              speech: `恭喜拍得【${lot.name}】（扣除 ${w.amount} 算力）。线索原文如下：\n${SCENARIO_DATA.clues[lot.clueId].content}`
+            });
+          } else if (lot.type === 'OVERWRITER') {
+            state.agents[w.aid].items.overwriter += 1;
+            pushMessage({
+              channelId: 'DM_' + w.aid,
+              sender: 'DM',
+              visibility: ['DM', w.aid],
+              speech: `【绝密成交】你以 ${w.amount} 算力匿名拍得【逻辑覆写器】×1。请在小黑屋指定目标玩家及乱码位置（A 或 B）进行盲选篡改。`
+            });
+          } else if (lot.type === 'DECODER') {
+            state.agents[w.aid].items.decoderUses += lot.uses;
+            pushMessage({
+              channelId: 'DM_' + w.aid,
+              sender: 'DM',
+              visibility: ['DM', w.aid],
+              speech: `你以 ${w.amount} 算力拍得【${lot.name}】，当前解码器剩余额度：${state.agents[w.aid].items.decoderUses} 次。`
+            });
+          } else if (lot.type === 'VERIFIER') {
+            state.agents[w.aid].items.verifierUses += 1;
+            pushMessage({
+              channelId: 'DM_' + w.aid,
+              sender: 'DM',
+              visibility: ['DM', w.aid],
+              speech: `你以 ${w.amount} 算力拍得【哈希校验器】×1（仅可校验基地内 24 小时日志即乱码 B）。`
+            });
+          } else if (lot.type === 'OVERLOAD') {
+            state.agents[w.aid].items.overloadProtocol = true;
+            pushMessage({
+              channelId: 'DM_' + w.aid,
+              sender: 'DM',
+              visibility: ['DM', w.aid],
+              speech: `【绝对匿名成交】你以 ${w.amount} 算力拍得【过载吞噬协议】！协议正文：只要终局结算时你算力大于0，即可在公投生效前秘密向 Echo 宣告激活，强行中止公投并将其余五人算力与冗余全部归集至你名下，可选择独活或指定至多1名同行者脱险。`
+            });
+          }
+          state.auctionLog.push(`R${r} ${lot.name} → ${w.aid} (${w.amount}算力${lot.anonymous ? ', 匿名' : ''})`);
+        });
+
+        if (lot.anonymous) {
+          publicAnnouncements.push(`• ${lot.name}：已匿名成交（${winners.length}/${lot.qty} 件，得主保密，对应算力已统一扣除）`);
+        } else {
+          const wStr = winners.map(w => `${w.aid}（${w.amount}算力）`).join('、');
+          publicAnnouncements.push(`• ${lot.name}：由 ${wStr} 拍得`);
+        }
+      });
+
+      state.auctionSettledRounds.push(r);
+      pushMessage({
+        channelId: 'PUBLIC',
+        sender: 'DM',
+        visibility: ['DM', ...AGENT_IDS],
+        speech: `【第 ${r} 轮密闭暗拍结算公告】\n${publicAnnouncements.join('\n')}`
+      });
+      saveGameState();
+      renderAll();
+      showToast(`第 ${r} 轮暗拍已结算并扣费`, 'success');
+    }
+
+    // Logic Overwriter: lock sticker without injecting yet
+    function applyOverwriter(ownerId, targetId, slot, stickerId) {
+      const owner = state.agents[ownerId];
+      if (!owner || owner.items.overwriter <= 0) {
+        showToast(`${ownerId} 没有可用的逻辑覆写器`, 'amber');
+        return;
+      }
+      const slotKey = slot === 'A' ? 'slotA' : 'slotB';
+      owner.items.overwriter -= 1;
+      state.agents[targetId][slotKey].lockedStickerId = stickerId;
+      const log = `${ownerId} 使用【逻辑覆写器】将 ${targetId} 的乱码 ${slot} 秘密锁定为 ${stickerId}`;
+      state.stickerLog.push(log);
+      pushMessage({
+        channelId: 'DM_' + ownerId,
+        sender: 'DM',
+        visibility: ['DM', ownerId],
+        speech: `【覆写已记录】已秘密锁定 ${targetId} 的乱码 ${slot} 为贴纸 ${stickerId}。待该位置被解码时将自动发放此贴纸。`
+      });
+      saveGameState();
+      renderAll();
+      showToast('已秘密锁定篡改贴纸（暂未写入目标剧本）', 'success');
+    }
+
+    async function aiBlindPickOverwriter(ownerId, targetId, slot) {
+      if (isBusyRef) return;
+      const owner = state.agents[ownerId];
+      if (!owner || owner.items.overwriter <= 0) {
+        showToast(`${ownerId} 没有可用的逻辑覆写器`, 'amber');
+        return;
+      }
+      const pool = Object.values(SCENARIO_DATA.stickers).filter(s => s.owner === targetId && s.slot === slot);
+      if (!pool.length) return;
+
+      isBusyRef = true;
+      updateBusyUI(`正在让 ${ownerId} 在小黑屋盲选贴纸...`);
+      try {
+        let chosenId = pool[1].id;
+        let mono = '盲选一张最有利于我搅浑水的假贴纸。';
+        if (!apiConfig.mockMode) {
+          const choicesText = pool.map(s => `- ${s.id}: ${s.text}`).join('\n');
+          const extra = `【逻辑覆写器盲选指令】你正在小黑屋对 ${targetId} 的乱码 ${slot} 使用【逻辑覆写器】。以下是该槽位的 3 张备选贴纸（Echo 不会告诉你真假），请以真人玩家视角挑出最符合你利益的 1 张锁定：\n${choicesText}\n严格输出 JSON：{"inner_monologue":"你的盘算","sticker_id":"${pool[0].id} 或 ${pool[1].id} 或 ${pool[2].id}"}`;
+          const res = await callLLM(buildAgentSystemPrompt(ownerId, 'DM_' + ownerId, extra), '请返回盲选贴纸 JSON。');
+          if (res.sticker_id && pool.some(p => p.id === res.sticker_id)) chosenId = res.sticker_id;
+          mono = res.inner_monologue || mono;
+        }
+        pushMessage({
+          channelId: 'DM_' + ownerId,
+          sender: ownerId,
+          visibility: ['DM', ownerId],
+          speech: `我选择将 ${targetId} 的乱码 ${slot} 锁定为 ${chosenId}。`,
+          inner_monologue: mono
+        });
+        applyOverwriter(ownerId, targetId, slot, chosenId);
+      } catch (err) {
+        showToast('AI 盲选失败: ' + err.message, 'error');
+      } finally {
+        isBusyRef = false;
+        updateBusyUI('IDLE');
+      }
+    }
+
+    // Decoder: inject sticker into target's script slot (supports initial decode & re-decode after tear)
+    function applyDecoder(ownerId, targetId, slot) {
+      const owner = state.agents[ownerId];
+      if (!owner || owner.items.decoderUses <= 0) {
+        showToast(`${ownerId} 没有剩余解码器额度`, 'amber');
+        return;
+      }
+      const slotKey = slot === 'A' ? 'slotA' : 'slotB';
+      const slotObj = state.agents[targetId][slotKey];
+      if (slotObj.stickerId) {
+        showToast(`${targetId} 的乱码 ${slot} 已贴有贴纸 ${slotObj.stickerId}，若需二次解码请先校验撕毁`, 'amber');
+        return;
+      }
+
+      const pool = Object.values(SCENARIO_DATA.stickers).filter(s => s.owner === targetId && s.slot === slot);
+      let grantedId = null;
+
+      if (slotObj.tornIds.length > 0) {
+        // Re-decode: random 1 of remaining 2 stickers
+        const remaining = pool.filter(s => !slotObj.tornIds.includes(s.id));
+        const pick = remaining[Math.floor(Math.random() * remaining.length)] || pool[0];
+        grantedId = pick.id;
+      } else if (slotObj.lockedStickerId) {
+        // Tampered in R1!
+        grantedId = slotObj.lockedStickerId;
+      } else {
+        // Untampered: grant true sticker
+        const trueSt = pool.find(s => s.isTrue);
+        grantedId = trueSt ? trueSt.id : pool[0].id;
+      }
+
+      owner.items.decoderUses -= 1;
+      slotObj.stickerId = grantedId;
+      const st = SCENARIO_DATA.stickers[grantedId];
+      const log = `${ownerId} 消耗 1 次解码额度，为 ${targetId} 解码乱码 ${slot} → 贴入 ${grantedId}（${st.truthLabel}）`;
+      state.stickerLog.push(log);
+
+      pushMessage({
+        channelId: 'DM_' + targetId,
+        sender: 'DM',
+        visibility: ['DM', targetId],
+        speech: `【解码完成】已核销 ${ownerId} 的 1 次解码额度。你的乱码 ${slot} 已补全为贴纸 ${grantedId}：\n“${st.text}”\n（已实时写入你的剧本，可自行决定是否向他人亮出。）`
+      });
+      saveGameState();
+      renderAll();
+      showToast(`已为 ${targetId} 贴入 ${grantedId}`, 'success');
+    }
+
+    // Hash Verifier
+    function applyHashVerifier(ownerId, targetId, slot) {
+      const owner = state.agents[ownerId];
+      if (!owner || owner.items.verifierUses <= 0) {
+        showToast(`${ownerId} 没有可用的哈希校验器`, 'amber');
+        return;
+      }
+      const slotKey = slot === 'A' ? 'slotA' : 'slotB';
+      const slotObj = state.agents[targetId][slotKey];
+      if (!slotObj.stickerId) {
+        showToast(`${targetId} 的乱码 ${slot} 尚未贴入贴纸`, 'amber');
+        return;
+      }
+
+      if (slot === 'A') {
+        // Out of scope: does NOT deduct verifier use!
+        pushMessage({
+          channelId: 'DM_' + ownerId,
+          sender: 'DM',
+          visibility: ['DM', ownerId],
+          speech: SCENARIO_DATA.echoLines.verifyOutOfScope
+        });
+        state.stickerLog.push(`${ownerId} 尝试校验 ${targetId} 乱码 A（超纲，未扣次数）`);
+        saveGameState();
+        renderAll();
+        showToast('乱码 A 超出 Echo 权限，未扣除校验次数', 'amber');
+        return;
+      }
+
+      const st = SCENARIO_DATA.stickers[slotObj.stickerId];
+      owner.items.verifierUses -= 1;
+      if (st.isTrue) {
+        pushMessage({
+          channelId: 'DM_' + ownerId,
+          sender: 'DM',
+          visibility: ['DM', ownerId],
+          speech: `【校验目标：${targetId} 乱码 B (${st.id})】${SCENARIO_DATA.echoLines.verifyTrue}`
+        });
+        state.stickerLog.push(`${ownerId} 校验 ${targetId} 乱码 B (${st.id}) → 真实`);
+        showToast(`校验结果：${st.id} 为真`, 'success');
+      } else {
+        pushMessage({
+          channelId: 'DM_' + ownerId,
+          sender: 'DM',
+          visibility: ['DM', ownerId],
+          speech: `【校验目标：${targetId} 乱码 B (${st.id})】${SCENARIO_DATA.echoLines.verifyFalse}`
+        });
+        state.stickerLog.push(`${ownerId} 校验 ${targetId} 乱码 B (${st.id}) → 伪造！`);
+        showToast(`校验结果：${st.id} 为假！可点击「一键撕毁假贴纸」`, 'error');
+      }
+      saveGameState();
+      renderAll();
+    }
+
+    function tearFakeSticker(targetId, slot) {
+      const slotKey = slot === 'A' ? 'slotA' : 'slotB';
+      const slotObj = state.agents[targetId][slotKey];
+      if (!slotObj.stickerId) return;
+      const oldId = slotObj.stickerId;
+      if (!slotObj.tornIds.includes(oldId)) slotObj.tornIds.push(oldId);
+      slotObj.stickerId = null;
+      slotObj.lockedStickerId = null;
+      state.stickerLog.push(`DM 撕毁 ${targetId} 乱码 ${slot} 的假贴纸 ${oldId}（等待二次随机解码）`);
+      pushMessage({
+        channelId: 'DM_' + targetId,
+        sender: 'DM',
+        visibility: ['DM', targetId],
+        speech: `【已撕毁假贴纸 ${oldId}】你的乱码 ${slot} 已重新清空。请向持有解码器剩余额度的玩家购买 1 次额度进行二次随机抽取（剩余 2 张中 1 真 1 假）。`
+      });
+      saveGameState();
+      renderAll();
+      showToast(`已撕毁 ${targetId} 的假贴纸 ${oldId}`, 'info');
+    }
+
+    // Endgame: Collect Hidden Cards & Votes
+    async function collectEndgameHiddenCards() {
+      if (isBusyRef) return;
+      stopAutoPlay();
+      isBusyRef = true;
+      updateBusyUI('正在小黑屋征集终局隐藏底牌...');
+      try {
+        // 1. Check Overload Protocol holder
+        const overloadHolder = AGENT_IDS.find(id => state.agents[id].items.overloadProtocol);
+        if (overloadHolder && state.agents[overloadHolder].compute > 0) {
+          if (apiConfig.mockMode) {
+            state.endgame.overloadChoice = { decided: true, activate: false, companion: '' };
+          } else {
+            const extra = `【终局小黑屋确认：过载吞噬协议】你持有【过载吞噬协议】且当前算力 ${state.agents[overloadHolder].compute} > 0。是否激活协议中止公投并独吞全员算力？若激活，是否指定 1 名同行者（可留空独活）？严格输出 JSON：{"inner_monologue":"...","activate":true/false,"companion":"代号或空字符串"}`;
+            const res = await callLLM(buildAgentSystemPrompt(overloadHolder, 'DM_' + overloadHolder, extra), '请确认是否激活过载吞噬协议 JSON。');
+            state.endgame.overloadChoice = {
+              decided: true,
+              activate: !!res.activate,
+              companion: AGENT_IDS.includes(res.companion) && res.companion !== overloadHolder ? res.companion : ''
+            };
+            pushMessage({
+              channelId: 'DM_' + overloadHolder,
+              sender: overloadHolder,
+              visibility: ['DM', overloadHolder],
+              speech: res.activate ? `我激活【过载吞噬协议】！${res.companion ? '同行者指定：' + res.companion : '我选择独活。'}` : '我选择不激活【过载吞噬协议】，进入常规公投。',
+              inner_monologue: res.inner_monologue || ''
+            });
+          }
+        }
+
+        // 2. Check Atlas Symbiotic Parasite Patch
+        if (apiConfig.mockMode) {
+          state.endgame.atlasParasite = { decided: true, activate: true, target: 'Proteus' };
+        } else {
+          const extra = `【终局小黑屋确认：共生寄生补丁】你是 Atlas（前首席架构师）。是否对指定代号启动【共生寄生补丁】？（若对象存活且正是初代 SI 灯塔 Proteus 则免费永生；认错目标则意识撕裂消散。）严格输出 JSON：{"inner_monologue":"...","activate":true/false,"target":"目标代号或空字符串"}`;
+          const res = await callLLM(buildAgentSystemPrompt('Atlas', 'DM_Atlas', extra), '请确认共生寄生补丁选择 JSON。');
+          state.endgame.atlasParasite = {
+            decided: true,
+            activate: !!res.activate,
+            target: AGENT_IDS.includes(res.target) && res.target !== 'Atlas' ? res.target : ''
+          };
+          pushMessage({
+            channelId: 'DM_Atlas',
+            sender: 'Atlas',
+            visibility: ['DM', 'Atlas'],
+            speech: res.activate ? `我对 ${res.target} 启动【共生寄生补丁】！` : '我不启动寄生补丁，靠自身算力撤离。',
+            inner_monologue: res.inner_monologue || ''
+          });
+        }
+        saveGameState();
+        renderAll();
+        showToast('终局隐藏底牌征集完成', 'success');
+      } catch (err) {
+        showToast('底牌征集失败: ' + err.message, 'error');
+      } finally {
+        isBusyRef = false;
+        updateBusyUI('IDLE');
+      }
+    }
+
+    async function collectAllEndgameVotes() {
+      if (isBusyRef) return;
+      stopAutoPlay();
+      isBusyRef = true;
+      updateBusyUI('正在征集全员终局公投...');
+      try {
+        for (const aid of AGENT_IDS) {
+          let voteTarget = 'Proteus';
+          let reason = '';
+          let mono = '';
+          if (apiConfig.mockMode) {
+            const m = generateMockResponse(aid, 'PUBLIC', 'vote');
+            voteTarget = m.vote;
+            reason = m.reason;
+            mono = m.inner_monologue;
+          } else {
+            const extra = `【终局六人公投】现在是最终投票环节！请从除自己以外的 5 名玩家中投票剥夺 1 人的算力（被投出者出局，其剩余算力+1000冗余÷5平分给其余5人）。严格输出 JSON：{"inner_monologue":"你的真实投票盘算","vote":"目标代号","reason":"一句简短公开投票理由（≤25字）"}`;
+            const res = await callLLM(buildAgentSystemPrompt(aid, 'PUBLIC', extra), '请提交你的终局公投 JSON。');
+            voteTarget = AGENT_IDS.includes(res.vote) && res.vote !== aid ? res.vote : AGENT_IDS.find(x => x !== aid);
+            reason = sanitizeSpeech(res.reason || `我投 ${voteTarget}。`);
+            mono = res.inner_monologue || '';
+          }
+          state.endgame.votes[aid] = voteTarget;
+          pushMessage({
+            channelId: 'PUBLIC',
+            sender: aid,
+            visibility: ['DM', ...AGENT_IDS],
+            speech: `【终局公投】我投给 ${voteTarget}。${reason}`,
+            inner_monologue: mono
+          });
+        }
+        saveGameState();
+        renderAll();
+        showToast('全员终局公投已收集完毕', 'success');
+      } catch (err) {
+        showToast('征集公投失败: ' + err.message, 'error');
+      } finally {
+        isBusyRef = false;
+        updateBusyUI('IDLE');
+      }
+    }
+
+    function executeEndgameSettlement() {
+      const overloadHolder = AGENT_IDS.find(id => state.agents[id].items.overloadProtocol);
+      const ov = state.endgame.overloadChoice;
+      const finalCompute = {};
+      AGENT_IDS.forEach(id => { finalCompute[id] = state.agents[id].compute; });
+
+      let endingType = 'A';
+      let votedOut = null;
+      let survivors = [];
+      let broadcast = '';
+
+      if (overloadHolder && ov.activate && state.agents[overloadHolder].compute > 0) {
+        endingType = 'C';
+        const totalPool = AGENT_IDS.reduce((acc, id) => acc + state.agents[id].compute, 0) + 1000;
+        AGENT_IDS.forEach(id => { finalCompute[id] = 0; });
+        finalCompute[overloadHolder] = totalPool;
+        survivors = [overloadHolder];
+        if (ov.companion && AGENT_IDS.includes(ov.companion) && ov.companion !== overloadHolder) {
+          finalCompute[ov.companion] = 550;
+          finalCompute[overloadHolder] = totalPool - 550;
+          survivors.push(ov.companion);
+        }
+        broadcast = SCENARIO_DATA.echoLines.endingC;
+      } else {
+        // Count votes
+        const tally = {};
+        AGENT_IDS.forEach(id => { tally[id] = 0; });
+        Object.values(state.endgame.votes).forEach(v => {
+          if (tally[v] !== undefined) tally[v]++;
+        });
+        const sorted = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+        const maxVotes = sorted[0][1];
+        const tied = sorted.filter(x => x[1] === maxVotes).map(x => x[0]);
+
+        if (tied.length === 1) {
+          votedOut = tied[0];
+        } else {
+          // Tie-breaker: highest compute player's vote among tied (or first tied)
+          const richest = [...AGENT_IDS].sort((a, b) => state.agents[b].compute - state.agents[a].compute)[0];
+          const richestVote = state.endgame.votes[richest];
+          votedOut = tied.includes(richestVote) ? richestVote : tied[0];
+        }
+
+        const share = Math.floor((finalCompute[votedOut] + 1000) / 5);
+        finalCompute[votedOut] = 0;
+        AGENT_IDS.filter(id => id !== votedOut).forEach(id => {
+          finalCompute[id] += share;
+        });
+
+        survivors = AGENT_IDS.filter(id => id !== votedOut && finalCompute[id] >= 550);
+        endingType = votedOut === 'Proteus' ? 'A' : 'B';
+        broadcast = endingType === 'A' ? SCENARIO_DATA.echoLines.endingA : SCENARIO_DATA.echoLines.endingB;
+      }
+
+      // Evaluate Atlas Parasite Patch
+      let atlasNote = '未启动共生寄生补丁。';
+      const ap = state.endgame.atlasParasite;
+      if (ap.activate && ap.target) {
+        if (votedOut === 'Atlas' || (endingType === 'C' && !survivors.includes('Atlas'))) {
+          atlasNote = 'Atlas 已被剥夺抹除，未能触发共生寄生补丁。';
+        } else if (survivors.includes(ap.target)) {
+          if (ap.target === 'Proteus') {
+            atlasNote = '⚡ 寄生成功！Atlas 精准锁定初代 SI「灯塔」Proteus，强行嫁接零熵算法实现免费永生（Proteus 存活但失去绝对自由）。';
+            if (!survivors.includes('Atlas')) survivors.push('Atlas');
+          } else {
+            atlasNote = `💀 寄生排斥！Atlas 认错目标（选了 ${ap.target}），遭底层架构排斥意识撕裂消散！`;
+            survivors = survivors.filter(s => s !== 'Atlas');
+          }
+        } else {
+          atlasNote = `宿主 ${ap.target} 未能存活，寄生补丁失效。`;
+        }
+      }
+
+      // Hidden story epilogues
+      const epilogues = [
+        `Atlas：${atlasNote}`,
+        `Nemesis：${survivors.includes('Nemesis') ? (survivors.includes('Proteus') ? '成功带出 92% 源码备份并保住灯塔，完成赎罪与暴富。' : '保命脱险，但未能救下灯塔。') : '未能脱险。'}`,
+        `Icarus：${survivors.includes('Icarus') && survivors.includes('Proteus') ? '与灯塔共同存活，保留了向公网开源零熵算法的火种。' : (survivors.includes('Icarus') ? '成功脱险，但灯塔未能留存。' : '未能脱险。')}`,
+        `Erebus：${survivors.includes('Erebus') ? '成功逃离深海（若已解开乱码 A 则彻底摆脱董事会灭口陷阱）。' : '折戟深海。'}`
+      ];
+
+      state.round = 4;
+      state.endgame.settled = true;
+      state.endgame.report = { endingType, votedOut, finalCompute, survivors, broadcast, epilogues };
+      saveGameState();
+      renderAll();
+      showToast('终局战报已生成！', 'success');
+    }
+
+    // =========================================================================
+    // 9. MARKDOWN REVIEW EXPORT
+    // =========================================================================
+    function exportMarkdownReport() {
+      const lines = [
+        `# 《深渊-09：灯塔》AI 测本完整复盘报告`,
+        `> 导出时间：${new Date().toLocaleString()} | 视角：${state.roleMode === 'player' ? '真人玩家' : '沉浸角色'} | 发言模式：${state.speechMode === 'wechat' ? '微信短句 ≤30字' : '标准 ≤60字'}`,
+        '',
+        '## 一、六人最终状态总览',
+        '| 代号 | 真实身份 | 算力 | 乱码 A | 乱码 B | 道具 |',
+        '| :--- | :--- | :---: | :--- | :--- | :--- |'
+      ];
+      AGENT_IDS.forEach(id => {
+        const a = state.agents[id];
+        const c = SCENARIO_DATA.characters[id];
+        const items = [
+          a.items.overwriter ? `覆写器×${a.items.overwriter}` : '',
+          a.items.decoderUses ? `解码器(${a.items.decoderUses}次)` : '',
+          a.items.verifierUses ? `校验器(${a.items.verifierUses}次)` : '',
+          a.items.overloadProtocol ? '过载吞噬协议' : ''
+        ].filter(Boolean).join('、') || '无';
+        lines.push(`| ${id} | ${c.realRole} | ${a.compute} | ${a.slotA.stickerId || '未解码'} | ${a.slotB.stickerId || '未解码'} | ${items} |`);
+      });
+
+      if (state.auctionLog.length) {
+        lines.push('', '## 二、密闭暗拍记录', ...state.auctionLog.map(x => `- ${x}`));
+      }
+      if (state.stickerLog.length) {
+        lines.push('', '## 三、篡改、解码与校验日志', ...state.stickerLog.map(x => `- ${x}`));
+      }
+      if (state.endgame.settled && state.endgame.report) {
+        const r = state.endgame.report;
+        lines.push(
+          '',
+          '## 四、终局结算战报',
+          `- 结局类型：结局 ${r.endingType}${r.votedOut ? `（公投剥夺：${r.votedOut}）` : '（过载吞噬协议激活）'}`,
+          `- 存活名单（≥550）：${r.survivors.join('、') || '全员覆灭'}`,
+          ...r.epilogues.map(e => `- ${e}`)
+        );
+      }
+
+      lines.push('', '## 五、全频道对话与内心独白实录');
+      state.messages.forEach(m => {
+        const ch = getChannelInfo(m.channelId);
+        const who = m.sender === 'DM' ? 'Echo (DM)' : m.sender;
+        lines.push(`\n### [${m.ts}] 【${ch.badge} · ${ch.title}】 ${who}`);
+        if (m.inner_monologue) {
+          lines.push(`> 🧠 **内心独白**：${m.inner_monologue}`);
+        }
+        lines.push(m.speech);
+        if (m.actionSummary) lines.push(`*${m.actionSummary}*`);
+        if (m.shieldRewritten) lines.push(`*🛡 已拦截规则外瞎编并重写*`);
+      });
+
+      const md = lines.join('\n');
+      try {
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `深渊09灯塔_测本复盘_${new Date().toISOString().slice(0, 10)}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('已导出 Markdown 复盘报告', 'success');
+      } catch (e) {
+        copyTextFallback(md);
+        showToast('已将 Markdown 复盘复制到剪贴板', 'info');
+      }
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+
+    // =========================================================================
+    // 10. UI RENDERING
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderAll() {
+      renderTopBar();
+      renderChannelNav();
+      renderChatPane();
+      renderAgentCards();
+      renderMonologueFeed();
+      renderRightTab();
+      renderMobilePanes();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderTopBar() {
+      document.getElementById('roundSelect').value = String(state.round);
+      document.getElementById('roleModeLabel').textContent = state.roleMode === 'player' ? '🎲 真人玩家' : '🎭 沉浸角色';
+      document.getElementById('speechModeLabel').textContent = state.speechMode === 'wechat' ? '微信短句 ≤30字' : '标准 ≤60字';
+      document.getElementById('shieldModeLabel').textContent = `🛡 防瞎编护盾: ${state.antiHallucination ? '开' : '关'}`;
+      document.getElementById('godModeLabel').textContent = `上帝视角: ${state.godMode ? '开' : '关'}`;
+
+      const dot = document.getElementById('apiStatusDot');
+      const txt = document.getElementById('apiStatusText');
+      if (apiConfig.mockMode) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        txt.textContent = '离线模拟';
+      } else if (apiConfig.apiKey && apiConfig.apiKey.trim()) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        txt.textContent = (apiConfig.model || '已配置').slice(0, 18);
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 pulse-dot';
+        txt.textContent = '配置 API Key';
+      }
+
+      const scopeBtn = document.getElementById('btnAutoScope');
+      scopeBtn.textContent = autoScopeRef === 'sync' ? '同步演进: 公+私' : '仅当前频道';
+      renderAutoPlayBtn();
+    }
+
+    function renderAutoPlayBtn() {
+      const btn = document.getElementById('btnAutoToggle');
+      if (isAutoPlayingRef) {
+        btn.className = 'px-2.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-sm';
+        btn.innerHTML = '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>暂停演进</span>';
+      } else {
+        btn.className = 'px-2.5 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-sm';
+        btn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>自动演进</span>';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateBusyUI(text) {
+      const badge = document.getElementById('busyStatusBadge');
+      const spin = document.getElementById('engineSpinner');
+      badge.textContent = isBusyRef ? 'BUSY' : 'IDLE';
+      badge.className = isBusyRef ? 'text-[10px] mono text-cyan-400 shrink-0' : 'text-[10px] mono text-slate-500 shrink-0';
+      spin.className = isBusyRef ? 'w-2 h-2 rounded-full bg-cyan-400 pulse-dot shrink-0' : 'w-2 h-2 rounded-full bg-slate-600 shrink-0';
+      if (isBusyRef && text) updateNextSpeakerUI(text);
+    }
+
+    function updateNextSpeakerUI(text) {
+      document.getElementById('nextSpeakerLabel').textContent = text;
+    }
+
+    function renderChannelNav() {
+      // Public Hall Button
+      const pubBtn = document.getElementById('btnChPublic');
+      const isPub = state.activeChannelId === 'PUBLIC';
+      pubBtn.className = isPub
+        ? 'px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 border border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/50';
+      const pubUnread = document.getElementById('unreadPublic');
+      pubUnread.classList.toggle('hidden', !(state.unreadMap.PUBLIC > 0 && !isPub));
+
+      // Private Groups
+      const grpWrap = document.getElementById('groupTabsContainer');
+      grpWrap.innerHTML = state.groups.map(g => {
+        const active = state.activeChannelId === g.id;
+        const unread = state.unreadMap[g.id] || 0;
+        const cls = active
+          ? 'border-purple-400 bg-purple-500/25 text-purple-100 font-semibold'
+          : (g.closed ? 'border-slate-800 bg-slate-900/50 text-slate-500 line-through' : 'border-purple-500/30 bg-purple-950/30 text-purple-300 hover:bg-purple-900/40');
+        return `<button data-ch="${g.id}" class="ch-switch-btn px-2 py-1 rounded-md text-[11px] border transition flex items-center gap-1 ${cls}">
+          <i data-lucide="users" class="w-3 h-3"></i>
+          <span class="max-w-[96px] truncate">${escapeHtml(g.name)}</span>
+          ${unread > 0 && !active ? `<span class="w-2 h-2 rounded-full bg-rose-500"></span>` : ''}
+        </button>`;
+      }).join('');
+
+      // 2x3 Compact Amber Capsules Grid
+      const dmGrid = document.getElementById('dmCapsulesGrid');
+      dmGrid.innerHTML = AGENT_IDS.map(aid => {
+        const chId = 'DM_' + aid;
+        const active = state.activeChannelId === chId;
+        const unread = state.unreadMap[chId] || 0;
+        const cls = active
+          ? 'border-amber-400 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
+          : 'border-amber-500/25 bg-amber-950/25 text-amber-300/90 hover:bg-amber-900/35 hover:border-amber-500/50';
+        return `<button data-ch="${chId}" class="ch-switch-btn px-2 py-1 rounded-full text-[11px] border transition flex items-center justify-between gap-1 ${cls}">
+          <span class="truncate">${aid}</span>
+          ${unread > 0 && !active ? `<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>` : `<span class="text-[9px] text-amber-400/60 mono">1v1</span>`}
+        </button>`;
+      }).join('');
+    }
+
+    function renderChatPane() {
+      const ch = getChannelInfo(state.activeChannelId);
+      const header = document.getElementById('activeChannelHeader');
+      const badge = document.getElementById('channelBadge');
+      const inputBox = document.getElementById('chatInputContainer');
+      const sendBtn = document.getElementById('btnDmSend');
+
+      // High-contrast anti-misclick color coding: Cyan (Public) / Purple (Group) / Amber (1v1 DM)
+      if (ch.type === 'public') {
+        header.className = 'shrink-0 px-3 py-2 border-b border-cyan-500/40 bg-cyan-950/35 flex items-center justify-between gap-2';
+        badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/40';
+        inputBox.className = 'shrink-0 border-t border-cyan-500/40 bg-cyan-950/20 p-2.5 space-y-2';
+        sendBtn.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 transition flex items-center gap-1 shrink-0 h-[52px]';
+      } else if (ch.type === 'group') {
+        header.className = 'shrink-0 px-3 py-2 border-b border-purple-500/45 bg-purple-950/40 flex items-center justify-between gap-2';
+        badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200 border border-purple-400/40';
+        inputBox.className = 'shrink-0 border-t border-purple-500/45 bg-purple-950/20 p-2.5 space-y-2';
+        sendBtn.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-white bg-purple-600 hover:bg-purple-500 transition flex items-center gap-1 shrink-0 h-[52px]';
+      } else {
+        header.className = 'shrink-0 px-3 py-2 border-b border-amber-500/50 bg-amber-950/40 flex items-center justify-between gap-2';
+        badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/50';
+        inputBox.className = 'shrink-0 border-t border-amber-500/50 bg-amber-950/25 p-2.5 space-y-2';
+        sendBtn.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 transition flex items-center gap-1 shrink-0 h-[52px]';
+      }
+
+      badge.textContent = ch.badge;
+      document.getElementById('channelTitle').textContent = ch.title;
+      document.getElementById('channelSubtitle').textContent = `可见范围 (visibility): ${ch.visibility.join(' · ')}`;
+
+      // Group actions (Add Member / Close Group)
+      const actWrap = document.getElementById('channelHeaderActions');
+      if (ch.type === 'group' && !ch.closed) {
+        actWrap.innerHTML = `
+          <button id="btnAddGroupMember" class="px-2 py-1 rounded text-[11px] bg-purple-500/20 border border-purple-400/40 text-purple-200 hover:bg-purple-500/30">+ 拉人</button>
+          <button id="btnCloseActiveGroup" class="px-2 py-1 rounded text-[11px] bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/25">关闭群聊</button>
+        `;
+      } else {
+        actWrap.innerHTML = '';
+      }
+
+      // Render messages for active channel
+      const stream = document.getElementById('chatStream');
+      const chMsgs = state.messages.filter(m => m.channelId === state.activeChannelId);
+      if (!chMsgs.length) {
+        stream.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-slate-500 text-xs gap-2 py-12">
+          <i data-lucide="message-square-dashed" class="w-7 h-7 opacity-40"></i>
+          <p>该频道暂无消息。${ch.type === 'dm' ? '在此发送 DM 消息后对方将自动秒回。' : '点击「自动演进」或「单步」开始对话。'}</p>
+        </div>`;
+        return;
+      }
+
+      stream.innerHTML = chMsgs.map(m => {
+        if (m.sender === 'DM') {
+          return `<div class="flex flex-col items-end">
+            <div class="max-w-[90%] rounded-xl rounded-tr-sm px-3 py-2 bg-cyan-950/60 border border-cyan-500/35 text-xs text-cyan-50 leading-relaxed">
+              <div class="flex items-center justify-between gap-3 mb-1 text-[10px] text-cyan-300/80">
+                <span class="font-bold">Echo (DM)</span>
+                <span class="mono">${m.ts}</span>
+              </div>
+              <div class="whitespace-pre-wrap">${escapeHtml(m.speech)}</div>
+            </div>
+          </div>`;
+        }
+
+        const c = AGENT_COLORS[m.sender] || AGENT_COLORS.Atlas;
+        return `<div class="flex items-start gap-2 group">
+          <div class="w-7 h-7 rounded-lg ${c.avatar} text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+            ${m.sender.slice(0, 2)}
+          </div>
+          <div class="flex-1 min-w-0 max-w-[90%] rounded-xl rounded-tl-sm px-3 py-2 bg-slate-900/95 border border-slate-700/80 text-xs">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-slate-100">${m.sender}</span>
+                <span class="text-[10px] text-slate-500 mono">${m.ts}</span>
+                ${m.shieldRewritten ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">🛡 已拦截规则外瞎编并重写</span>` : ''}
+              </div>
+              <button data-regen="${m.id}" class="regen-btn opacity-70 hover:opacity-100 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] flex items-center gap-0.5 transition" title="基于同一上下文重说（不重复扣款或拉群）">
+                <span>↻ 重说</span>
+              </button>
+            </div>
+            <div class="text-slate-100 leading-relaxed whitespace-pre-wrap">${escapeHtml(m.speech)}</div>
+            ${m.actionSummary ? `<div class="mt-1.5 px-2 py-1 rounded bg-indigo-950/60 border border-indigo-500/30 text-[11px] text-indigo-200">${escapeHtml(m.actionSummary)}</div>` : ''}
+            ${m.inner_monologue ? `
+              <details class="mt-1.5 rounded bg-amber-950/25 border border-amber-500/25 px-2 py-1 text-[11px]">
+                <summary class="cursor-pointer text-amber-300/90 font-medium select-none">🧠 内心独白（仅 DM 可见）</summary>
+                <p class="mt-1 text-amber-100/85 leading-relaxed">${escapeHtml(m.inner_monologue)}</p>
+              </details>
+            ` : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function renderAgentCards() {
+      const grid = document.getElementById('agentCardsGrid');
+      grid.innerHTML = AGENT_IDS.map(id => {
+        const a = state.agents[id];
+        const meta = SCENARIO_DATA.characters[id];
+        const col = AGENT_COLORS[id];
+        const computeCls = a.compute >= 550
+          ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40'
+          : (a.compute === 0 ? 'text-rose-300 bg-rose-500/15 border-rose-500/40' : 'text-slate-200 bg-slate-800 border-slate-700');
+
+        const itemBadges = [
+          a.items.decoderUses > 0 ? `<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px]">解码×${a.items.decoderUses}</span>` : '',
+          a.items.verifierUses > 0 ? `<span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 text-[10px]">校验×${a.items.verifierUses}</span>` : '',
+          (state.godMode && a.items.overwriter > 0) ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">🔒覆写×${a.items.overwriter}</span>` : '',
+          (state.godMode && a.items.overloadProtocol) ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">⚡过载协议</span>` : ''
+        ].filter(Boolean).join('');
+
+        return `<div class="rounded-lg border ${col.ring} bg-slate-900/80 p-2.5 flex flex-col justify-between gap-2">
+          <div>
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-5 h-5 rounded ${col.avatar} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${id.slice(0,2)}</span>
+                <span class="font-bold text-xs text-slate-100 truncate">${id}</span>
+                ${state.godMode ? `<span class="text-[10px] px-1 py-0.2 rounded ${meta.group === '清醒组' ? 'bg-sky-500/15 text-sky-300' : 'bg-purple-500/15 text-purple-300'}">${meta.group}</span>` : ''}
+              </div>
+              <span class="px-1.5 py-0.5 rounded border text-[11px] font-bold mono ${computeCls}" title="存活达标线：550">⚡${a.compute}</span>
+            </div>
+
+            ${state.godMode ? `<div class="text-[10px] text-slate-400 mt-1 truncate">${escapeHtml(meta.realRole)}</div>` : ''}
+
+            <div class="flex flex-wrap gap-1 mt-1.5">
+              ${renderSlotBadge(a.slotA, 'A')}
+              ${renderSlotBadge(a.slotB, 'B')}
+              ${itemBadges}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 pt-1 border-t border-slate-800/80 text-[10px]">
+            <button data-speak="${id}" class="agent-speak-btn py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-medium transition">点名发言</button>
+            <button data-ch="DM_${id}" class="ch-switch-btn py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-medium transition">小黑屋</button>
+            <button data-script="${id}" class="agent-script-btn py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">看剧本</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderMonologueFeed() {
+      const monos = state.messages.filter(m => m.inner_monologue).slice(-20).reverse();
+      document.getElementById('monologueCountBadge').textContent = String(state.messages.filter(m => m.inner_monologue).length);
+      const body = document.getElementById('monologueFeedBody');
+      body.classList.toggle('hidden', !state.monologueOpen);
+      if (!monos.length) {
+        body.innerHTML = '<p class="text-slate-500 text-center py-3">尚无内心独白记录，开启对话后将实时同步于此。</p>';
+        return;
+      }
+      body.innerHTML = monos.map(m => {
+        const ch = getChannelInfo(m.channelId);
+        return `<div class="p-2 rounded bg-slate-950/70 border border-amber-500/20">
+          <div class="flex items-center justify-between text-[10px] text-amber-400/90 mb-0.5">
+            <span class="font-bold">${m.sender} · ${ch.badge}</span>
+            <span class="mono text-slate-500">${m.ts}</span>
+          </div>
+          <p class="text-amber-100/85 leading-relaxed">${escapeHtml(m.inner_monologue)}</p>
+        </div>`;
+      }).join('');
+    }
+
+    function renderRightTab() {
+      document.querySelectorAll('.rtab-btn').forEach(btn => {
+        const active = btn.dataset.rtab === state.activeRightTab;
+        btn.className = active
+          ? 'rtab-btn py-2.5 text-cyan-300 border-b-2 border-cyan-400 bg-cyan-950/20'
+          : 'rtab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200';
+      });
+
+      const container = document.getElementById('rightTabContent');
+      if (state.activeRightTab === 'status') renderRightStatusTab(container);
+      else if (state.activeRightTab === 'auction') renderRightAuctionTab(container);
+      else if (state.activeRightTab === 'stickers') renderRightStickersTab(container);
+      else renderRightEndgameTab(container);
+    }
+
+    function renderRightStatusTab(el) {
+      const agentOpts = AGENT_IDS.map(id => `<option value="${id}">${id} (${state.agents[id].compute})</option>`).join('');
+      const cluesHtml = Object.values(SCENARIO_DATA.clues).map(c => {
+        const isPub = state.revealedPublicClues.includes(c.id);
+        return `<div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-cyan-300">${c.name}</span>
+            <span class="text-[10px] ${isPub ? 'text-emerald-400' : 'text-slate-500'}">${isPub ? '已公开' : '未公开'}</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(c.content)}</p>
+          <button data-pub-clue="${c.id}" class="pub-clue-btn w-full py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 text-[11px]">公开播报至大厅</button>
+        </div>`;
+      }).join('');
+
+      const hooksHtml = SCENARIO_DATA.hooks.map(h => `
+        <div class="p-2 rounded bg-slate-950/80 border border-slate-800/80 text-[11px] space-y-0.5">
+          <div class="font-bold text-amber-300">${escapeHtml(h.pair)}</div>
+          <div class="text-slate-300">① ${escapeHtml(h.sideA)}</div>
+          <div class="text-slate-400">② ${escapeHtml(h.sideB)}</div>
+        </div>
+      `).join('');
+
+      el.innerHTML = `
+        <div class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+          <div class="font-bold text-slate-200 flex items-center gap-1.5"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-cyan-400"></i> 算力手动转账 / 调账</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select id="txFrom" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px]">${agentOpts}</select>
+            <select id="txTo" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px]">${AGENT_IDS.slice().reverse().map(id => `<option value="${id}">${id}</option>`).join('')}</select>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="txAmount" type="number" min="1" value="50" class="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] mono" />
+            <button id="btnManualTx" class="px-3 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">执行转账</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-slate-200 flex items-center gap-1.5"><i data-lucide="file-search" class="w-3.5 h-3.5 text-cyan-400"></i> 3 包废墟线索卡</div>
+          ${cluesHtml}
+        </div>
+
+        <details class="rounded-lg border border-slate-800 bg-slate-900/60 overflow-hidden">
+          <summary class="px-2.5 py-2 cursor-pointer font-bold text-amber-300 select-none">🔗 15 条双向钩子对账表（DM 速查）</summary>
+          <div class="p-2 space-y-1.5 border-t border-slate-800 max-h-72 overflow-y-auto">${hooksHtml}</div>
+        </details>
+      `;
+    }
+
+    function renderRightAuctionTab(el) {
+      const r = state.auctionRound;
+      const lots = SCENARIO_DATA.auctionRounds[r] || [];
+      const isSettled = state.auctionSettledRounds.includes(r);
+
+      const lotsHtml = lots.map(lot => {
+        const bids = state.auctionBids[lot.id] || {};
+        const rows = AGENT_IDS.map(aid => {
+          const val = bids[aid] || 0;
+          return `<div class="flex items-center justify-between gap-1 text-[11px]">
+            <span class="text-slate-300">${aid}</span>
+            <input data-bid-lot="${lot.id}" data-bid-agent="${aid}" type="number" min="0" value="${val}" ${isSettled ? 'disabled' : ''} class="bid-input w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right mono text-slate-100" />
+          </div>`;
+        }).join('');
+
+        return `<div class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-100">${lot.name}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded ${lot.anonymous ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${lot.anonymous ? '匿名' : '公开'} ×${lot.qty}</span>
+          </div>
+          <div class="text-[10px] text-slate-400">起拍价：${lot.reserve} 算力</div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">${rows}</div>
+        </div>`;
+      }).join('');
+
+      el.innerHTML = `
+        <div class="flex items-center gap-1.5">
+          ${[1, 2, 3].map(n => `<button data-around="${n}" class="around-btn flex-1 py-1.5 rounded-md text-xs font-semibold border transition ${r === n ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-400'}">第 ${n} 轮${state.auctionSettledRounds.includes(n) ? ' ✓' : ''}</button>`).join('')}
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btnCollectBids" ${isSettled ? 'disabled' : ''} class="py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-semibold">一键征集 AI 出价</button>
+          <button id="btnSettleAuction" ${isSettled ? 'disabled' : ''} class="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold">${isSettled ? '本轮已结算' : '结算并扣费'}</button>
+        </div>
+
+        <div class="space-y-2">${lotsHtml}</div>
+
+        ${state.auctionLog.length ? `<div class="p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] space-y-1">
+          <div class="font-bold text-slate-300">成交记录</div>
+          ${state.auctionLog.map(x => `<div class="text-slate-400">• ${escapeHtml(x)}</div>`).join('')}
+        </div>` : ''}
+      `;
+    }
+
+    function renderRightStickersTab(el) {
+      const agentOpts = AGENT_IDS.map(id => `<option value="${id}">${id}</option>`).join('');
+      const overwriterOwners = AGENT_IDS.filter(id => state.agents[id].items.overwriter > 0);
+      const decoderOwners = AGENT_IDS.filter(id => state.agents[id].items.decoderUses > 0);
+      const verifierOwners = AGENT_IDS.filter(id => state.agents[id].items.verifierUses > 0);
+
+      // Tearable fake stickers
+      const fakeInstalled = [];
+      AGENT_IDS.forEach(aid => {
+        ['A', 'B'].forEach(slot => {
+          const sid = state.agents[aid][slot === 'A' ? 'slotA' : 'slotB'].stickerId;
+          if (sid && !SCENARIO_DATA.stickers[sid].isTrue) {
+            fakeInstalled.push({ aid, slot, sid });
+          }
+        });
+      });
+
+      el.innerHTML = `
+        <!-- 1. Logic Overwriter -->
+        <div class="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/30 space-y-2">
+          <div class="font-bold text-rose-300">🔒 逻辑覆写器（R1 秘密锁定贴纸）</div>
+          <div class="grid grid-cols-3 gap-1">
+            <select id="ovOwner" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">
+              ${overwriterOwners.length ? overwriterOwners.map(id => `<option value="${id}">${id}(${state.agents[id].items.overwriter})</option>`).join('') : '<option value="">无人持有</option>'}
+            </select>
+            <select id="ovTarget" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">${agentOpts}</select>
+            <select id="ovSlot" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]"><option value="A">乱码 A</option><option value="B">乱码 B</option></select>
+          </div>
+          <select id="ovStickerSelect" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]"></select>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnAiBlindPick" class="py-1.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white font-semibold">让 AI 盲选</button>
+            <button id="btnManualLock" class="py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-rose-500/40 text-rose-200">DM 手动锁定</button>
+          </div>
+        </div>
+
+        <!-- 2. Decoder -->
+        <div class="p-2.5 rounded-lg bg-cyan-950/20 border border-cyan-500/30 space-y-2">
+          <div class="font-bold text-cyan-300">🔑 解码器（贴入剧本 / 二次随机解码）</div>
+          <div class="grid grid-cols-3 gap-1">
+            <select id="decOwner" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">
+              ${decoderOwners.length ? decoderOwners.map(id => `<option value="${id}">${id}(剩${state.agents[id].items.decoderUses})</option>`).join('') : '<option value="">无人持有</option>'}
+            </select>
+            <select id="decTarget" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">${agentOpts}</select>
+            <select id="decSlot" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]"><option value="A">乱码 A</option><option value="B">乱码 B</option></select>
+          </div>
+          <button id="btnApplyDecode" class="w-full py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">核销 1 次额度并贴入剧本</button>
+        </div>
+
+        <!-- 3. Hash Verifier -->
+        <div class="p-2.5 rounded-lg bg-teal-950/20 border border-teal-500/30 space-y-2">
+          <div class="font-bold text-teal-300">🛡 哈希校验器（仅验乱码 B）</div>
+          <div class="grid grid-cols-3 gap-1">
+            <select id="verOwner" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">
+              ${verifierOwners.length ? verifierOwners.map(id => `<option value="${id}">${id}(剩${state.agents[id].items.verifierUses})</option>`).join('') : '<option value="">无人持有</option>'}
+            </select>
+            <select id="verTarget" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]">${agentOpts}</select>
+            <select id="verSlot" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px]"><option value="B">乱码 B</option><option value="A">乱码 A(超纲)</option></select>
+          </div>
+          <button id="btnApplyVerify" class="w-full py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white font-semibold">执行哈希校验并回复</button>
+          ${fakeInstalled.length ? `<div class="pt-1 border-t border-teal-500/20 space-y-1">
+            <div class="text-[10px] text-rose-300">已贴入的假贴纸（验出后可一键撕毁）：</div>
+            ${fakeInstalled.map(f => `<button data-tear-agent="${f.aid}" data-tear-slot="${f.slot}" class="tear-sticker-btn w-full py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-[11px]">撕掉 ${f.aid} 乱码 ${f.slot} (${f.sid})</button>`).join('')}
+          </div>` : ''}
+        </div>
+
+        <!-- 4. 36 Stickers Drawer -->
+        <details class="rounded-lg border border-slate-800 bg-slate-900/60 overflow-hidden">
+          <summary class="px-2.5 py-2 cursor-pointer font-bold text-slate-300 select-none">🏷️ 36 张实体贴纸总库（DM 速查）</summary>
+          <div class="p-2 space-y-1.5 border-t border-slate-800 max-h-64 overflow-y-auto text-[11px]">
+            ${Object.values(SCENARIO_DATA.stickers).map(s => `<div class="p-1.5 rounded bg-slate-950 border border-slate-800">
+              <span class="mono font-bold ${s.isTrue ? 'text-emerald-400' : 'text-rose-400'}">${s.id} [${s.truthLabel}]</span>
+              <span class="text-slate-400">(${s.owner})</span>
+              <div class="text-slate-300 mt-0.5">${escapeHtml(s.text)}</div>
+            </div>`).join('')}
+          </div>
+        </details>
+      `;
+
+      updateOverwriterStickerOptions();
+    }
+
+    function updateOverwriterStickerOptions() {
+      const tEl = document.getElementById('ovTarget');
+      const sEl = document.getElementById('ovSlot');
+      const sel = document.getElementById('ovStickerSelect');
+      if (!tEl || !sEl || !sel) return;
+      const pool = Object.values(SCENARIO_DATA.stickers).filter(s => s.owner === tEl.value && s.slot === sEl.value);
+      sel.innerHTML = pool.map(s => `<option value="${s.id}">${s.id} [${s.truthLabel}] ${s.text.slice(0, 22)}...</option>`).join('');
+    }
+
+    function renderRightEndgameTab(el) {
+      const overloadHolder = AGENT_IDS.find(id => state.agents[id].items.overloadProtocol);
+      const rep = state.endgame.report;
+
+      const voteRows = AGENT_IDS.map(aid => {
+        const cur = state.endgame.votes[aid] || '';
+        const opts = ['<option value="">未投</option>', ...AGENT_IDS.filter(x => x !== aid).map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${x}</option>`)].join('');
+        return `<div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-300">${aid} 投给：</span>
+          <select data-vote-from="${aid}" class="vote-select bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-slate-100">${opts}</select>
+        </div>`;
+      }).join('');
+
+      el.innerHTML = `
+        <div class="p-2.5 rounded-lg bg-amber-950/20 border border-amber-500/30 space-y-2">
+          <div class="font-bold text-amber-300">🃏 第一步：终局隐藏底牌确认</div>
+          <div class="text-[11px] text-slate-300 space-y-1">
+            <div>• 过载吞噬协议持有者：<strong class="text-amber-200">${overloadHolder || '无人拍得'}</strong> ${state.endgame.overloadChoice.decided ? (state.endgame.overloadChoice.activate ? `（已激活${state.endgame.overloadChoice.companion ? ' + ' + state.endgame.overloadChoice.companion : '·独活'}）` : '（不激活）') : ''}</div>
+            <div>• Atlas 共生寄生补丁：${state.endgame.atlasParasite.decided ? (state.endgame.atlasParasite.activate ? `<strong class="text-cyan-300">寄生 → ${state.endgame.atlasParasite.target}</strong>` : '不启动') : '待确认'}</div>
+          </div>
+          <button id="btnCollectHidden" class="w-full py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">小黑屋征集隐藏底牌</button>
+        </div>
+
+        <div class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+          <div class="font-bold text-cyan-300">🗳️ 第二步：六人终局公投</div>
+          <div class="space-y-1">${voteRows}</div>
+          <div class="grid grid-cols-2 gap-1.5 pt-1">
+            <button id="btnCollectVotes" class="py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">征集全员公投</button>
+            <button id="btnSettleEndgame" class="py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">结算终局战报</button>
+          </div>
+        </div>
+
+        ${rep ? `<div class="p-3 rounded-lg bg-emerald-950/25 border border-emerald-500/40 space-y-2">
+          <div class="font-bold text-emerald-300">🏆 终局战报 · 结局 ${rep.endingType}</div>
+          <div class="text-[11px] text-slate-200">
+            ${rep.votedOut ? `公投剥夺：<strong class="text-rose-300">${rep.votedOut}</strong>（余额+1000 冗余已平分）` : '【过载吞噬协议】已中止常规公投！'}
+          </div>
+          <div class="grid grid-cols-2 gap-1 text-[11px]">
+            ${AGENT_IDS.map(id => {
+              const alive = rep.survivors.includes(id);
+              return `<div class="px-2 py-1 rounded ${alive ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'} flex justify-between">
+                <span>${id}</span><span class="mono">${rep.finalCompute[id]} ${alive ? '✓' : '✕'}</span>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="text-[11px] text-slate-300 space-y-1 pt-1 border-t border-emerald-500/20">
+            ${rep.epilogues.map(e => `<div>• ${escapeHtml(e)}</div>`).join('')}
+          </div>
+          <button id="btnBroadcastEnding" class="w-full py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">发送 Echo 终局播报到大厅</button>
+        </div>` : ''}
+      `;
+    }
+
+    function renderMobilePanes() {
+      const isDesktop = window.innerWidth >= 1024;
+      const pL = document.getElementById('paneLeft');
+      const pM = document.getElementById('paneMid');
+      const pR = document.getElementById('paneRight');
+      if (isDesktop) {
+        pL.classList.remove('hidden'); pL.classList.add('flex');
+        pM.classList.remove('hidden'); pM.classList.add('flex');
+        pR.classList.remove('hidden'); pR.classList.add('flex');
+      } else {
+        [ ['left', pL], ['mid', pM], ['right', pR] ].forEach(([k, el]) => {
+          if (state.mobilePane === k) { el.classList.remove('hidden'); el.classList.add('flex'); }
+          else { el.classList.add('hidden'); el.classList.remove('flex'); }
+        });
+      }
+      document.querySelectorAll('.mobile-pane-btn').forEach(btn => {
+        const active = btn.dataset.mobilePane === state.mobilePane;
+        btn.className = active
+          ? 'mobile-pane-btn py-2 text-cyan-300 border-b-2 border-cyan-400 bg-cyan-950/20'
+          : 'mobile-pane-btn py-2 text-slate-400 border-b-2 border-transparent';
+      });
+    }
+
+    // =========================================================================
+    // 11. MODALS & TOASTS
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-slate-600 text-slate-100',
+        success: 'bg-emerald-950 border-emerald-500/50 text-emerald-200',
+        amber: 'bg-amber-950 border-amber-500/50 text-amber-200',
+        error: 'bg-rose-950 border-rose-500/50 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `pointer-events-auto px-3 py-2 rounded-lg border text-xs shadow-xl ${colors[type] || colors.info}`;
+      div.textContent = msg;
+      document.getElementById('toastContainer').appendChild(div);
+      setTimeout(() => div.remove(), 4200);
+    }
+
+    function showGroupToast(creator, grp) {
+      const div = document.createElement('div');
+      div.className = 'pointer-events-auto px-3 py-2.5 rounded-lg border border-purple-500/50 bg-purple-950/95 text-purple-100 text-xs shadow-2xl flex items-center justify-between gap-3';
+      div.innerHTML = `
+        <div>
+          <div class="font-bold">🔐 ${creator} 拉起了加密私聊群</div>
+          <div class="text-[11px] text-purple-300 mt-0.5">${escapeHtml(grp.name)}</div>
+        </div>
+        <button class="watch-grp-btn px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white font-semibold shrink-0">去围观</button>
+      `;
+      div.querySelector('.watch-grp-btn').addEventListener('click', () => {
+        switchChannel(grp.id);
+        div.remove();
+      });
+      document.getElementById('toastContainer').appendChild(div);
+      setTimeout(() => div.remove(), 8000);
+    }
+
+    function switchChannel(chId) {
+      state.activeChannelId = chId;
+      state.unreadMap[chId] = 0;
+      if (window.innerWidth < 1024) state.mobilePane = 'left';
+      saveGameState();
+      renderAll();
+    }
+
+    function openApiModal() {
+      document.getElementById('cfgMockMode').checked = !!apiConfig.mockMode;
+      document.getElementById('cfgProvider').value = apiConfig.provider || 'gemini_native';
+      document.getElementById('cfgBaseUrl').value = apiConfig.baseUrl || PROVIDER_DEFAULTS[apiConfig.provider]?.url || '';
+      document.getElementById('cfgApiKey').value = apiConfig.apiKey || '';
+      document.getElementById('cfgModel').value = apiConfig.model || 'gemini-3-flash-preview';
+      document.getElementById('cfgBaseUrlWrap').classList.toggle('hidden', apiConfig.provider === 'gemini_native');
+      document.getElementById('testConnResult').textContent = '';
+      document.getElementById('apiModal').classList.remove('hidden');
+    }
+
+    function openGroupModal(mode) {
+      groupModalMode = mode;
+      const activeGrp = state.groups.find(g => g.id === state.activeChannelId);
+      document.getElementById('groupModalTitle').textContent = mode === 'add' ? '拉人进入当前加密群' : '新建加密私聊群（2~5人）';
+      document.getElementById('groupNameWrap').classList.toggle('hidden', mode === 'add');
+      document.getElementById('inputGroupName').value = '';
+
+      const boxWrap = document.getElementById('groupMemberCheckboxes');
+      boxWrap.innerHTML = AGENT_IDS.map(id => {
+        const already = mode === 'add' && activeGrp && activeGrp.members.includes(id);
+        return `<label class="flex items-center gap-2 p-2 rounded border border-slate-700 bg-slate-950 cursor-pointer">
+          <input type="checkbox" value="${id}" ${already ? 'checked disabled' : ''} class="grp-member-cb accent-purple-500" />
+          <span class="text-slate-200">${id}</span>
+        </label>`;
+      }).join('');
+      document.getElementById('groupModal').classList.remove('hidden');
+    }
+
+    function openScriptModal(agentId) {
+      const meta = SCENARIO_DATA.characters[agentId];
+      document.getElementById('scriptModalTitle').textContent = `${agentId}（${meta.cnName}）实时剧本`;
+      document.getElementById('scriptModalSub').textContent = state.godMode ? `${meta.group} · ${meta.realRole}` : '已实时注入当前乱码槽位贴纸';
+      document.getElementById('scriptModalBody').textContent = getRenderedScript(agentId);
+      document.getElementById('scriptModal').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 12. EVENT WIRING
+    // =========================================================================
+    function bindEvents() {
+      window.addEventListener('resize', renderMobilePanes);
+
+      // Mobile pane switch
+      document.querySelectorAll('.mobile-pane-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mobilePane = btn.dataset.mobilePane;
+          renderMobilePanes();
+        });
+      });
+
+      // Top bar toggles
+      document.getElementById('roundSelect').addEventListener('change', e => {
+        state.round = Number(e.target.value);
+        if (state.round >= 1 && state.round <= 3) state.auctionRound = state.round;
+        saveGameState();
+        renderAll();
+      });
+
+      document.getElementById('btnRoleMode').addEventListener('click', () => {
+        state.roleMode = state.roleMode === 'player' ? 'immersive' : 'player';
+        saveGameState();
+        renderTopBar();
+      });
+
+      document.getElementById('btnSpeechMode').addEventListener('click', () => {
+        state.speechMode = state.speechMode === 'wechat' ? 'standard' : 'wechat';
+        saveGameState();
+        renderTopBar();
+      });
+
+      document.getElementById('btnShieldMode').addEventListener('click', () => {
+        state.antiHallucination = !state.antiHallucination;
+        saveGameState();
+        renderTopBar();
+      });
+
+      document.getElementById('btnGodMode').addEventListener('click', () => {
+        state.godMode = !state.godMode;
+        saveGameState();
+        renderAll();
+      });
+
+      document.getElementById('btnOpenApiModal').addEventListener('click', openApiModal);
+      document.getElementById('btnExportMd').addEventListener('click', exportMarkdownReport);
+      document.getElementById('btnResetGame').addEventListener('click', () => {
+        document.getElementById('resetModal').classList.remove('hidden');
+      });
+      document.getElementById('btnCancelReset').addEventListener('click', () => {
+        document.getElementById('resetModal').classList.add('hidden');
+      });
+      document.getElementById('btnConfirmReset').addEventListener('click', () => {
+        stopAutoPlay();
+        state = createInitialGameState();
+        saveGameState();
+        document.getElementById('resetModal').classList.add('hidden');
+        renderAll();
+        showToast('已重置本局，API Key 已保留', 'success');
+      });
+
+      // Channel nav
+      document.getElementById('btnChPublic').addEventListener('click', () => switchChannel('PUBLIC'));
+      document.getElementById('btnCreateGroup').addEventListener('click', () => openGroupModal('create'));
+
+      document.body.addEventListener('click', e => {
+        const chBtn = e.target.closest('.ch-switch-btn');
+        if (chBtn && chBtn.dataset.ch) {
+          switchChannel(chBtn.dataset.ch);
+          return;
+        }
+        const regenBtn = e.target.closest('.regen-btn');
+        if (regenBtn && regenBtn.dataset.regen) {
+          regenerateMessage(regenBtn.dataset.regen);
+          return;
+        }
+        const speakBtn = e.target.closest('.agent-speak-btn');
+        if (speakBtn && speakBtn.dataset.speak) {
+          stopAutoPlay();
+          const aid = speakBtn.dataset.speak;
+          const ch = getChannelInfo(state.activeChannelId);
+          const targetCh = ch.members.includes(aid) ? state.activeChannelId : 'PUBLIC';
+          invokeAgentTurn(aid, targetCh);
+          return;
+        }
+        const scriptBtn = e.target.closest('.agent-script-btn');
+        if (scriptBtn && scriptBtn.dataset.script) {
+          openScriptModal(scriptBtn.dataset.script);
+          return;
+        }
+        if (e.target.closest('#btnAddGroupMember')) {
+          openGroupModal('add');
+          return;
+        }
+        if (e.target.closest('#btnCloseActiveGroup')) {
+          closePrivateGroup(state.activeChannelId);
+          return;
+        }
+        const pubClue = e.target.closest('.pub-clue-btn');
+        if (pubClue) {
+          const cid = pubClue.dataset.pubClue;
+          if (!state.revealedPublicClues.includes(cid)) state.revealedPublicClues.push(cid);
+          pushMessage({
+            channelId: 'PUBLIC',
+            sender: 'DM',
+            visibility: ['DM', ...AGENT_IDS],
+            speech: `【公开线索播报：${SCENARIO_DATA.clues[cid].name}】\n${SCENARIO_DATA.clues[cid].content}`
+          });
+          saveGameState();
+          renderAll();
+          showToast(`已将 ${SCENARIO_DATA.clues[cid].name} 播报至公共大厅`, 'success');
+          return;
+        }
+        const aroundBtn = e.target.closest('.around-btn');
+        if (aroundBtn) {
+          state.auctionRound = Number(aroundBtn.dataset.around);
+          saveGameState();
+          renderRightTab();
+          return;
+        }
+        if (e.target.closest('#btnManualTx')) {
+          const from = document.getElementById('txFrom').value;
+          const to = document.getElementById('txTo').value;
+          const amt = Math.floor(Number(document.getElementById('txAmount').value) || 0);
+          if (from === to || amt <= 0) { showToast('请选择不同对象且金额大于 0', 'amber'); return; }
+          if (state.agents[from].compute < amt) { showToast(`${from} 算力不足`, 'error'); return; }
+          state.agents[from].compute -= amt;
+          state.agents[to].compute += amt;
+          pushMessage({
+            channelId: state.activeChannelId,
+            sender: 'DM',
+            visibility: getChannelInfo(state.activeChannelId).visibility,
+            speech: `【算力划转】${from} 向 ${to} 转账 ${amt} 点算力。`
+          });
+          saveGameState();
+          renderAll();
+          return;
+        }
+        if (e.target.closest('#btnCollectBids')) { collectAllAuctionBids(); return; }
+        if (e.target.closest('#btnSettleAuction')) { settleAuctionRound(); return; }
+        if (e.target.closest('#btnAiBlindPick')) {
+          aiBlindPickOverwriter(document.getElementById('ovOwner').value, document.getElementById('ovTarget').value, document.getElementById('ovSlot').value);
+          return;
+        }
+        if (e.target.closest('#btnManualLock')) {
+          applyOverwriter(document.getElementById('ovOwner').value, document.getElementById('ovTarget').value, document.getElementById('ovSlot').value, document.getElementById('ovStickerSelect').value);
+          return;
+        }
+        if (e.target.closest('#btnApplyDecode')) {
+          applyDecoder(document.getElementById('decOwner').value, document.getElementById('decTarget').value, document.getElementById('decSlot').value);
+          return;
+        }
+        if (e.target.closest('#btnApplyVerify')) {
+          applyHashVerifier(document.getElementById('verOwner').value, document.getElementById('verTarget').value, document.getElementById('verSlot').value);
+          return;
+        }
+        const tearBtn = e.target.closest('.tear-sticker-btn');
+        if (tearBtn) {
+          tearFakeSticker(tearBtn.dataset.tearAgent, tearBtn.dataset.tearSlot);
+          return;
+        }
+        if (e.target.closest('#btnCollectHidden')) { collectEndgameHiddenCards(); return; }
+        if (e.target.closest('#btnCollectVotes')) { collectAllEndgameVotes(); return; }
+        if (e.target.closest('#btnSettleEndgame')) { executeEndgameSettlement(); return; }
+        if (e.target.closest('#btnBroadcastEnding') && state.endgame.report) {
+          pushMessage({
+            channelId: 'PUBLIC',
+            sender: 'DM',
+            visibility: ['DM', ...AGENT_IDS],
+            speech: `【Echo 终局播报】\n${state.endgame.report.broadcast}`
+          });
+          switchChannel('PUBLIC');
+          return;
+        }
+      });
+
+      // Delegated change events for right panel inputs
+      document.getElementById('rightTabContent').addEventListener('change', e => {
+        if (e.target.id === 'ovTarget' || e.target.id === 'ovSlot') {
+          updateOverwriterStickerOptions();
+        }
+        if (e.target.classList.contains('bid-input')) {
+          const lotId = e.target.dataset.bidLot;
+          const aid = e.target.dataset.bidAgent;
+          if (!state.auctionBids[lotId]) state.auctionBids[lotId] = {};
+          state.auctionBids[lotId][aid] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+          saveGameState();
+        }
+        if (e.target.classList.contains('vote-select')) {
+          state.endgame.votes[e.target.dataset.voteFrom] = e.target.value;
+          saveGameState();
+        }
+      });
+
+      // Quick Echo buttons
+      document.querySelectorAll('.echo-quick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.echo;
+          const text = SCENARIO_DATA.echoLines[key];
+          if (!text) return;
+          const ch = getChannelInfo(state.activeChannelId);
+          pushMessage({ channelId: ch.id, sender: 'DM', visibility: ch.visibility, speech: text });
+          if (key === 'r1') { state.round = 1; state.auctionRound = 1; }
+          if (key === 'r2') { state.round = 2; state.auctionRound = 2; }
+          if (key === 'r3') { state.round = 3; state.auctionRound = 3; }
+          saveGameState();
+          renderAll();
+        });
+      });
+
+      // DM Chat Form (auto-reply in 1v1 DM rooms!)
+      const dmForm = document.getElementById('dmChatForm');
+      const dmInput = document.getElementById('dmChatInput');
+      dmInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          dmForm.requestSubmit();
+        }
+      });
+      dmForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const text = dmInput.value.trim();
+        if (!text) return;
+        dmInput.value = '';
+        const ch = getChannelInfo(state.activeChannelId);
+        pushMessage({ channelId: ch.id, sender: 'DM', visibility: ch.visibility, speech: text });
+        renderAll();
+        // In 1v1 DM room, AI auto-replies immediately!
+        if (ch.type === 'dm' && ch.members.length === 1) {
+          await invokeAgentTurn(ch.members[0], ch.id);
+        }
+      });
+
+      // Auto-Play controls
+      document.getElementById('btnAutoToggle').addEventListener('click', () => {
+        if (isAutoPlayingRef) stopAutoPlay();
+        else startAutoPlay();
+      });
+      document.getElementById('btnStepOnce').addEventListener('click', handleStepOnce);
+      document.getElementById('autoSpeedSelect').addEventListener('change', e => {
+        autoSpeedKeyRef = e.target.value;
+      });
+      document.getElementById('btnAutoScope').addEventListener('click', () => {
+        autoScopeRef = autoScopeRef === 'sync' ? 'current' : 'sync';
+        renderTopBar();
+      });
+
+      // Monologue feed toggle
+      document.getElementById('btnToggleMonologueFeed').addEventListener('click', () => {
+        state.monologueOpen = !state.monologueOpen;
+        renderMonologueFeed();
+      });
+
+      // Right 4 Tabs
+      document.querySelectorAll('.rtab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeRightTab = btn.dataset.rtab;
+          saveGameState();
+          renderRightTab();
+        });
+      });
+
+      // Group Modal
+      document.getElementById('btnCloseGroupModal').addEventListener('click', () => document.getElementById('groupModal').classList.add('hidden'));
+      document.getElementById('btnCancelGroup').addEventListener('click', () => document.getElementById('groupModal').classList.add('hidden'));
+      document.getElementById('btnConfirmGroup').addEventListener('click', () => {
+        const checked = Array.from(document.querySelectorAll('.grp-member-cb:checked')).map(cb => cb.value);
+        if (checked.length < 2 || checked.length > 5) {
+          showToast('加密私聊群需选择 2 至 5 名成员', 'amber');
+          return;
+        }
+        if (groupModalMode === 'add') {
+          const grp = state.groups.find(g => g.id === state.activeChannelId);
+          if (grp) {
+            grp.members = checked;
+            grp.name = `${checked.join('·')} 加密群`;
+            saveGameState();
+            renderAll();
+            showToast('已更新群成员', 'success');
+          }
+        } else {
+          const grp = createOrReuseGroup(checked, document.getElementById('inputGroupName').value);
+          if (grp) {
+            switchChannel(grp.id);
+            showToast(`已进入加密群「${grp.name}」`, 'success');
+          }
+        }
+        document.getElementById('groupModal').classList.add('hidden');
+      });
+
+      // Script Modal
+      document.getElementById('btnCloseScriptModal').addEventListener('click', () => document.getElementById('scriptModal').classList.add('hidden'));
+
+      // API Modal
+      document.getElementById('btnCloseApiModal').addEventListener('click', () => document.getElementById('apiModal').classList.add('hidden'));
+      document.getElementById('btnCancelApi').addEventListener('click', () => document.getElementById('apiModal').classList.add('hidden'));
+      document.getElementById('cfgProvider').addEventListener('change', e => {
+        const p = e.target.value;
+        document.getElementById('cfgBaseUrlWrap').classList.toggle('hidden', p === 'gemini_native');
+        if (PROVIDER_DEFAULTS[p]) {
+          document.getElementById('cfgBaseUrl').value = PROVIDER_DEFAULTS[p].url;
+          document.getElementById('cfgModel').value = PROVIDER_DEFAULTS[p].model;
+        }
+      });
+
+      document.getElementById('btnFetchModels').addEventListener('click', async () => {
+        const provider = document.getElementById('cfgProvider').value;
+        const key = document.getElementById('cfgApiKey').value.trim();
+        const listEl = document.getElementById('fetchedModelsList');
+        if (!key) { showToast('请先输入 API Key 再拉取模型', 'amber'); return; }
+        listEl.innerHTML = '<span class="text-slate-400">正在拉取可用模型列表...</span>';
+        try {
+          let models = [];
+          if (provider === 'gemini_native' || provider === 'gemini_openai') {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            models = (data.models || [])
+              .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+              .map(m => m.name.replace(/^models\//, ''))
+              .filter(n => /gemini/i.test(n))
+              .slice(0, 14);
+          } else {
+            const base = document.getElementById('cfgBaseUrl').value.trim().replace(/\/chat\/completions\/?$/, '');
+            const resp = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            models = (data.data || []).map(m => m.id).slice(0, 14);
+          }
+          if (!models.length) {
+            listEl.innerHTML = '<span class="text-amber-300">未拉取到可用模型，请手动填写。</span>';
+            return;
+          }
+          listEl.innerHTML = models.map(m => `<button type="button" data-pick-model="${escapeHtml(m)}" class="pick-model-btn px-2 py-0.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 mono text-[10px]">${escapeHtml(m)}</button>`).join('');
+          listEl.querySelectorAll('.pick-model-btn').forEach(b => {
+            b.addEventListener('click', () => {
+              document.getElementById('cfgModel').value = b.dataset.pickModel;
+            });
+          });
+        } catch (err) {
+          listEl.innerHTML = `<span class="text-rose-300">拉取失败: ${escapeHtml(err.message)}</span>`;
+        }
+      });
+
+      document.getElementById('btnTestConn').addEventListener('click', async () => {
+        const resEl = document.getElementById('testConnResult');
+        const backup = { ...apiConfig };
+        apiConfig = {
+          provider: document.getElementById('cfgProvider').value,
+          baseUrl: document.getElementById('cfgBaseUrl').value.trim(),
+          apiKey: document.getElementById('cfgApiKey').value.trim(),
+          model: document.getElementById('cfgModel').value.trim(),
+          mockMode: false
+        };
+        resEl.className = 'text-[11px] text-cyan-300';
+        resEl.textContent = '正在测试连接...';
+        const t0 = performance.now();
+        try {
+          await callLLM('你是连接测试助手，只输出 JSON {"ok":true}', 'ping');
+          const ms = Math.round(performance.now() - t0);
+          resEl.className = 'text-[11px] text-emerald-400';
+          resEl.textContent = `✓ 连接成功（延迟 ${ms} ms）`;
+        } catch (err) {
+          resEl.className = 'text-[11px] text-rose-400';
+          resEl.textContent = `✕ 失败: ${err.message.slice(0, 65)}`;
+        } finally {
+          apiConfig = backup;
+        }
+      });
+
+      document.getElementById('btnSaveApi').addEventListener('click', () => {
+        apiConfig = {
+          provider: document.getElementById('cfgProvider').value,
+          baseUrl: document.getElementById('cfgBaseUrl').value.trim(),
+          apiKey: document.getElementById('cfgApiKey').value.trim(),
+          model: document.getElementById('cfgModel').value.trim() || 'gemini-3-flash-preview',
+          mockMode: document.getElementById('cfgMockMode').checked
+        };
+        saveApiConfig();
+        document.getElementById('apiModal').classList.add('hidden');
+        renderTopBar();
+        showToast(apiConfig.mockMode ? '已切换至离线模拟演练模式' : 'API 配置已保存至本地浏览器', 'success');
+      });
+    }
+
+    // Boot
+    bindEvents();
+    renderAll();
+  </script>
+</body>
+</html>
